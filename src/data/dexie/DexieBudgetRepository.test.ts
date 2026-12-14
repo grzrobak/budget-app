@@ -219,6 +219,56 @@ describe('DexieBudgetRepository – kopia zapasowa', () => {
   })
 })
 
+describe('DexieBudgetRepository – plan nowego roku', () => {
+  it('zapisuje kategorie, wpisy i budżety; błąd wycofuje całość', async () => {
+    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 1000, order: 1, archived: false })
+    await repo.createYearPlan(
+      [{ ...cat, defaultAmount: 2000 }],
+      [cell({ categoryId: cat.id, year: 2027, month: 1, amount: 2000 })],
+      [{ year: 2027, month: 1, amount: 500000 }],
+    )
+    expect((await repo.listCategories())[0]!.defaultAmount).toBe(2000)
+    expect(await repo.listEntries(2027)).toHaveLength(1)
+    expect(await repo.listMonthBudgets(2027)).toHaveLength(1)
+
+    await expect(
+      repo.createYearPlan(
+        [{ ...cat, defaultAmount: 3000 }],
+        [cell({ categoryId: cat.id, year: 2028, month: 1 })],
+        [{ year: 2028, month: 13 as never, amount: 1 }],
+      ),
+    ).rejects.toThrow()
+    expect((await repo.listCategories())[0]!.defaultAmount).toBe(2000)
+    expect(await repo.listEntries(2028)).toEqual([])
+  })
+})
+
+describe('DexieBudgetRepository – przywracanie kopii', () => {
+  it('importAll zastępuje wszystkie dane; eksport → import daje te same dane', async () => {
+    const cat = await repo.saveCategory({ name: 'x', kind: 'tracker', defaultAmount: 0, order: 1, archived: false })
+    await repo.upsertEntry(cell({ categoryId: cat.id }))
+    await repo.setMonthBudget(2026, 3, 500000)
+    const backup = await repo.exportAll()
+
+    // Zmiany po kopii – mają zniknąć.
+    await repo.saveCategory({ name: 'nowa', kind: 'tracker', defaultAmount: 0, order: 2, archived: false })
+    await repo.upsertEntry(cell({ categoryId: cat.id, month: 4 }))
+    await repo.setMonthBudget(2026, 4, 1)
+
+    await repo.importAll(backup)
+    const again = await repo.exportAll()
+    expect({ ...again, exportedAt: '' }).toEqual({ ...backup, exportedAt: '' })
+  })
+
+  it('importAll jest atomowe – błąd nie zostawia pustej bazy', async () => {
+    const cat = await repo.saveCategory({ name: 'x', kind: 'tracker', defaultAmount: 0, order: 1, archived: false })
+    const backup = await repo.exportAll()
+    const dup = { ...backup.categories[0]! }
+    await expect(repo.importAll({ ...backup, categories: [dup, dup] })).rejects.toThrow()
+    expect(await repo.listCategories()).toEqual([cat])
+  })
+})
+
 describe('DexieBudgetRepository – budżet miesięczny', () => {
   it('ustawia i nadpisuje budżet miesiąca, zachowując id', async () => {
     const first = await repo.setMonthBudget(2026, 3, 500000)

@@ -23,6 +23,8 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 - `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
   - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Entry`, `MonthBudget`
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
+  - `newYear.ts` – „Nowy rok”: wiersze podglądu (niezarchiwizowane kategorie; salda domyślnie odznaczone) i plan: kwota w każdym miesiącu jako niezapłacona, budżet = grudzień poprzedniego roku; istniejących wpisów/budżetów nie nadpisuje
+  - `categoryOrder.ts` – przesuwanie kategorii w obrębie grupy; `names.ts` – `nameKey`, `categoryNameError` (nazwa unikalna w obrębie rodzaju)
   - `yearGrid.ts` – tabela ekranu „Rok”: kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
   - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
@@ -30,7 +32,9 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
   - Zmiana schematu = nowa `version()` w `src/data/dexie/db.ts`, nigdy edycja istniejącej.
   - Usuwanie wpisu nie pyta o potwierdzenie – UI pokazuje powiadomienie z „Cofnij” (`restoreEntry` przywraca ten sam id).
-  - `exportAll()` – kopia zapasowa całej bazy (`BackupData`, format `budget-app-backup` v1); pobierana jako `budzet-RRRR-MM-DD-GGMM.backup.json` (`src/ui/download.ts`). Importu kopii jeszcze nie ma.
+  - Kopia zapasowa: `exportAll()` → `BackupData` (format `budget-app-backup` v1), pobierana przez `downloadBackup()` (`src/ui/backupActions.ts`) jako `budzet-RRRR-MM-DD-GGMM.backup.json`; przywracanie: `parseBackup()` (`src/data/backup.ts`, walidacja) → `importAll()` – zastępuje wszystko w jednej transakcji. Data ostatniej kopii w `localStorage` (ustawienie urządzenia); po ponad 30 dniach przypomnienie na ekranie „Miesiąc”.
+  - `createYearPlan()` – plan nowego roku (kategorie, wpisy, budżety) w jednej transakcji.
+  - Przy starcie `navigator.storage.persist()` (`src/ui/storage.ts`).
 - `src/import/legacy-sheet/` – „Import z arkusza (format własny)”, w Ustawieniach. **To narzędzie migracyjne dla jednego, konkretnego pliku** (dotychczasowy arkusz właściciela, z jego układem wierszy, etykiet i formuł), a nie ogólny import xlsx ani ścieżka startowa produktu. Nie rozbudowujemy go pod inne układy arkuszy.
   - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/ui/settings/SettingsScreen.tsx`. SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
   - SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm. Plik jest czytany wyłącznie w przeglądarce.
@@ -43,12 +47,12 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
     - „Zastąp dane z importowanych miesięcy” (domyślny): potwierdzenie z liczbą danych do usunięcia → pobranie kopii zapasowej JSON (`exportAll`) → `replaceMonths` w jednej transakcji usuwa wpisy i budżety ze wszystkich miesięcy wybranych arkuszy i zapisuje import. Istniejące kategorie są łączone po nazwie i **nie są zmieniane**; nowe dostają ustawienia z podglądu.
     - „Dodaj do istniejących”: upsert; ręczne wpisy zostają (walidacja może pokazać różnice), dopasowane kategorie dostają ustawienia z podglądu.
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
-- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`year/` – tabela jak w arkuszu: edycja w komórce, Enter zapisuje, Tab przechodzi dalej, puste pole usuwa wpis; walidacja synchroniczna, zapis w tle, żeby nie gubić szybko wpisywanych znaków), „Ustawienia” (`settings/`, stamtąd narzędzia takie jak import z arkusza)
+- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`year/` – tabela jak w arkuszu: edycja w komórce, Enter zapisuje, Tab przechodzi dalej, puste pole usuwa wpis; walidacja synchroniczna, zapis w tle, żeby nie gubić szybko wpisywanych znaków), „Kategorie” (`categories/` – nazwa, grupa, kwota domyślna, wliczanie do bilansu, kolejność ↑↓, archiwizacja), „Ustawienia” (`settings/` – kopia zapasowa i narzędzia, np. import z arkusza). Nawigacja na dole ekranu (`App.tsx`). „Nowy rok” to panel na ekranie „Rok” (`year/NewYearPanel.tsx`)
   - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast
 - `public/` – ikony i statyczne zasoby PWA
 
 ## Kierunek produktu
-- Na start nowy użytkownik dostanie **kreator planu roku z szablonem kategorii** (jeszcze niezaimplementowany). To docelowa ścieżka rozpoczęcia pracy z aplikacją.
+- Na start nowy użytkownik dostanie **kreator planu roku z szablonem kategorii** (jeszcze niezaimplementowany; „Nowy rok” tworzy plan tylko z istniejących kategorii). To docelowa ścieżka rozpoczęcia pracy z aplikacją.
 - Import z arkusza (`src/import/legacy-sheet`) służy tylko do jednorazowej migracji danych właściciela; nowe funkcje nie mogą od niego zależeć ani zakładać, że dane pochodzą z arkusza.
 
 ## Dziedzina (jak działa arkusz)

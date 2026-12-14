@@ -10,6 +10,7 @@ import { MONTHS_SHORT } from '../months'
 import Toast, { type ToastData } from '../Toast'
 import CellInput, { type Move } from './CellInput'
 import EntryCell from './EntryCell'
+import NewYearPanel from './NewYearPanel'
 
 type Editing = { kind: 'entry'; categoryId: string; month: Month } | { kind: 'budget'; month: Month } | null
 
@@ -38,6 +39,7 @@ export default function YearScreen() {
   const { data, error, saveEntry, deleteEntry, restoreEntry, saveBudget, lastEntryBefore } = useYearData(year)
   const [editing, setEditing] = useState<Editing>(null)
   const [toast, setToast] = useState<ToastData | null>(null)
+  const [planning, setPlanning] = useState(false)
   const dismissToast = useCallback(() => setToast(null), [])
 
   const view = useMemo(() => {
@@ -105,6 +107,21 @@ export default function YearScreen() {
     return true
   }
 
+  if (planning) {
+    return (
+      <NewYearPanel
+        sourceYear={year}
+        onCancel={() => setPlanning(false)}
+        onDone={(target) => {
+          setPlanning(false)
+          setEditing(null)
+          setYear(target)
+          setToast({ id: Date.now(), message: `Utworzono plan na ${target}` })
+        }}
+      />
+    )
+  }
+
   return (
     <section className="year">
       <nav className="month-switcher year-switcher" aria-label="Wybór roku">
@@ -116,6 +133,12 @@ export default function YearScreen() {
           →
         </button>
       </nav>
+
+      <div className="year-tools">
+        <button type="button" onClick={() => setPlanning(true)}>
+          Nowy rok: zaplanuj {year + 1}…
+        </button>
+      </div>
 
       {error && (
         <p role="alert" className="error">

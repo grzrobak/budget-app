@@ -4,7 +4,7 @@ import { repository } from '../../data'
 import { formatPLN } from '../../domain/money'
 import type { ExpenseGroup } from '../../domain/types'
 import type { MonthsDataCount } from '../../data/repository'
-import { backupFileName, downloadJson } from '../../ui/download'
+import { downloadBackup } from '../../ui/backupActions'
 import { applyImport, type ImportMode, type ImportResult } from './apply'
 import { nameKey } from './cells'
 import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
@@ -105,7 +105,7 @@ export default function LegacySheetImportScreen() {
     try {
       if (mode === 'replace') {
         // Kopia zapasowa całej bazy przed usunięciem czegokolwiek; błąd przerywa import.
-        downloadJson(backupFileName(), await repository.exportAll())
+        await downloadBackup()
       }
       const result = await applyImport(plan, repository, mode)
       const categories = await repository.listCategories()

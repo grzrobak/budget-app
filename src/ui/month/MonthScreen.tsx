@@ -19,6 +19,7 @@ import AddEntrySheet from './AddEntrySheet'
 import EditEntrySheet from './EditEntrySheet'
 import EntryRow from './EntryRow'
 import SummaryCard from './SummaryCard'
+import BackupReminder from './BackupReminder'
 import { useYearData } from './useYearData'
 
 const toInput = ({ id: _id, updatedAt: _u, ...rest }: Entry): EntryInput => rest
@@ -115,6 +116,7 @@ export default function MonthScreen() {
 
       {view && (
         <>
+          <BackupReminder hasData={data!.categories.length > 0} />
           <SummaryCard
             summary={view.summary}
             progress={view.progress}

@@ -40,7 +40,7 @@ export default function SummaryCard({ summary, progress, budget, onSaveBudget }:
           <dt>Budżet</dt>
           <dd>
             {!editing && (
-              <button type="button" className="inline-edit" onClick={startEdit} aria-label="Zmień budżet miesiąca">
+              <button type="button" className="inline-edit" onClick={startEdit} title="Zmień budżet miesiąca">
                 {budget === null ? 'brak' : formatPLN(budget)}
               </button>
             )}

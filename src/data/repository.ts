@@ -7,6 +7,9 @@ export type CategoryInput = DistributiveOmit<Category, 'id' | 'updatedAt'> & { i
 /** Dane komórki (kategoria × miesiąc). Wpis jest identyfikowany przez (categoryId, year, month). */
 export type EntryInput = Omit<Entry, 'id' | 'updatedAt'>
 
+/** Kategoria → dane do zapisu (bez `updatedAt`, które ustawia repozytorium). */
+export const toCategoryInput = ({ updatedAt: _u, ...rest }: Category): CategoryInput => rest
+
 export interface YearMonthKey {
   year: number
   month: Month
@@ -77,6 +80,16 @@ export interface BudgetRepository {
 
   /** Wszystkie dane do kopii zapasowej JSON. */
   exportAll(): Promise<BackupData>
+  /**
+   * Plan nowego roku w jednej transakcji: zmienione kategorie (np. kwoty domyślne), wpisy (upsert) i budżety.
+   */
+  createYearPlan(
+    categories: readonly CategoryInput[],
+    entries: readonly EntryInput[],
+    budgets: readonly MonthBudgetInput[],
+  ): Promise<void>
+  /** Zastępuje WSZYSTKIE dane zawartością kopii (w jednej transakcji). Dane muszą być sprawdzone przez `parseBackup`. */
+  importAll(data: BackupData): Promise<void>
 }
 
 export function assertMonth(month: Month): void {

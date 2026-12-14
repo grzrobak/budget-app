@@ -23,6 +23,8 @@ body {
 .app {
   padding: 1rem;
   padding-top: max(1rem, env(safe-area-inset-top));
+  /* Miejsce na dolną nawigację. */
+  padding-bottom: calc(var(--nav-height) + 1rem + env(safe-area-inset-bottom));
   max-width: 100%;
 }
 
@@ -39,11 +41,6 @@ h1 {
   justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-bottom: 1rem;
-}
-
-.tabs {
-  display: flex;
-  gap: 0.25rem;
 }
 
 button {
@@ -521,7 +518,7 @@ button.danger {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: max(1rem, env(safe-area-inset-bottom));
+  bottom: calc(var(--nav-height) + 0.75rem + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -638,7 +635,7 @@ button.back {
 /* Przewijanie w obie strony; nagłówek i pierwsza kolumna przyklejone. */
 .year-scroll {
   overflow: auto;
-  max-height: calc(100dvh - 10rem);
+  max-height: calc(100dvh - 13rem - var(--nav-height));
   border: 1px solid #e3e3e3;
   border-radius: 0.5rem;
   -webkit-overflow-scrolling: touch;
@@ -849,4 +846,233 @@ button.back {
   .year-legend {
     display: none;
   }
+}
+
+/* ---------- Dolna nawigacja ---------- */
+
+:root {
+  --nav-height: 3.5rem;
+}
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--color-bg);
+  border-top: 1px solid #ddd;
+  /* Na szerokim ekranie przyciski nie rozjeżdżają się na całą szerokość. */
+  padding-inline: max(0px, calc((100% - 36rem) / 2));
+}
+
+.bottom-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #666;
+  font-size: 0.75rem;
+  min-height: 0;
+}
+
+.bottom-nav .nav-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.bottom-nav button[aria-current='page'] {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: rgb(31 111 80 / 0.07);
+}
+
+/* ---------- Kategorie ---------- */
+
+.category-group h3,
+.category-group summary {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+  margin: 1.25rem 0 0.4rem;
+}
+
+.category-group summary {
+  cursor: pointer;
+}
+
+.category-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 40rem;
+}
+
+.category-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid #eee;
+}
+
+.category-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+}
+
+.category-meta {
+  color: #666;
+  font-variant-numeric: tabular-nums;
+}
+
+button.icon {
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+}
+
+/* ---------- Nowy rok ---------- */
+
+.year-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.new-year {
+  max-width: 40rem;
+}
+
+.new-year-group {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.new-year-group legend {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+  margin-bottom: 0.25rem;
+}
+
+.new-year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid #eee;
+  min-height: 2.75rem;
+}
+
+.new-year-row.excluded label {
+  color: #999;
+}
+
+.amount-input {
+  width: 8rem;
+  text-align: right;
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 0.35rem;
+}
+
+.amount-input[aria-invalid='true'] {
+  border-color: #b00020;
+}
+
+.sticky-actions {
+  position: sticky;
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  background: var(--color-bg);
+  padding: 0.75rem 0;
+  border-top: 1px solid #eee;
+  margin-top: 1rem;
+}
+
+/* ---------- Kopia zapasowa ---------- */
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-primary);
+  border-radius: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.file-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file-button:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.confirm-panel {
+  border: 1px solid #e0b4b4;
+  background: #fff8f8;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  margin-top: 0.75rem;
+  max-width: 40rem;
+}
+
+.confirm-panel p {
+  margin: 0 0 0.5rem;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.success {
+  color: var(--color-primary);
+}
+
+.backup-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.backup-reminder p {
+  margin: 0;
 }

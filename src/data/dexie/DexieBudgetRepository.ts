@@ -159,6 +159,27 @@ export class DexieBudgetRepository implements BudgetRepository {
     })
   }
 
+  async createYearPlan(
+    categories: readonly CategoryInput[],
+    entries: readonly EntryInput[],
+    budgets: readonly MonthBudgetInput[],
+  ): Promise<void> {
+    await this.db.transaction('rw', this.db.categories, this.db.entries, this.db.monthBudgets, async () => {
+      for (const c of categories) await this.saveCategory(c)
+      await this.upsertEntries(entries)
+      for (const b of budgets) await this.setMonthBudget(b.year, b.month, b.amount)
+    })
+  }
+
+  async importAll(data: BackupData): Promise<void> {
+    await this.db.transaction('rw', this.db.categories, this.db.entries, this.db.monthBudgets, async () => {
+      await Promise.all([this.db.categories.clear(), this.db.entries.clear(), this.db.monthBudgets.clear()])
+      await this.db.categories.bulkAdd(data.categories)
+      await this.db.entries.bulkAdd(data.entries)
+      await this.db.monthBudgets.bulkAdd(data.monthBudgets)
+    })
+  }
+
   async exportAll(): Promise<BackupData> {
     return this.db.transaction('r', this.db.categories, this.db.entries, this.db.monthBudgets, async () => ({
       format: 'budget-app-backup' as const,
