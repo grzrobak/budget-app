@@ -24,6 +24,8 @@ export interface BudgetRepository {
   listEntries(year: number): Promise<Entry[]>
   /** Tworzy albo aktualizuje wpis dla (categoryId, year, month); id istniejącego wpisu się nie zmienia. */
   upsertEntry(input: EntryInput): Promise<Entry>
+  /** Jak `upsertEntry`, dla wielu wpisów w jednej transakcji (import). */
+  upsertEntries(inputs: readonly EntryInput[]): Promise<Entry[]>
 
   /** Budżety miesięczne z danego roku. */
   listMonthBudgets(year: number): Promise<MonthBudget[]>

@@ -1,0 +1,267 @@
+import 'fake-indexeddb/auto'
+import { describe, expect, it } from 'vitest'
+import { BudgetDatabase } from '../data/dexie/db'
+import { DexieBudgetRepository } from '../data/dexie/DexieBudgetRepository'
+import { applyImport } from './apply'
+import { guessGroup, parseAmountCell, parseStatus } from './cells'
+import { parseWorkbook, type ParsedRow, type ParsedSheet } from './parseWorkbook'
+import { buildImportPlan, findConflicts, type ImportPlan } from './plan'
+import { compareWithSheet } from './validate'
+import { buildFakeWorkbook, roundTrip } from './testing/fakeWorkbook'
+
+const today = { year: 2026, month: 2 }
+const parsed = parseWorkbook(roundTrip(buildFakeWorkbook()), { today })
+const byName = (name: string) => parsed.find((s) => s.name === name)!
+const row = (s: ParsedSheet, kind: ParsedRow['kind'], name: string) =>
+  s.rows.find((r) => r.kind === kind && r.name.trim() === name)!
+const cell = (r: ParsedRow, year: number, month: number) => r.cells.find((c) => c.year === year && c.month === month)
+
+// ---------------------------------------------------------------------------
+
+describe('parseAmountCell', () => {
+  it('liczby, tekst w polskim formacie, puste i nie-kwoty', () => {
+    expect(parseAmountCell(1234.56)).toBe(123456)
+    expect(parseAmountCell(0.1 + 0.2)).toBe(30)
+    expect(parseAmountCell('27 755,40')).toBe(2775540)
+    expect(parseAmountCell('27 755,40')).toBe(2775540)
+    expect(parseAmountCell('-50,5')).toBe(-5050)
+    expect(parseAmountCell(0)).toBe(0)
+    expect(parseAmountCell(null)).toBeNull()
+    expect(parseAmountCell('  ')).toBeNull()
+    expect(parseAmountCell('?')).toBeUndefined()
+  })
+})
+
+describe('parseStatus', () => {
+  it.each([
+    ['zlecenie', { paid: true, method: 'standing_order', note: '' }],
+    ['Zlecenie ', { paid: true, method: 'standing_order', note: '' }],
+    ['x', { paid: true, method: 'manual', note: '' }],
+    ['X', { paid: true, method: 'manual', note: '' }],
+    ['allegro x', { paid: true, method: 'manual', note: 'allegro' }],
+    ['x - karta graficzna', { paid: true, method: 'manual', note: 'karta graficzna' }],
+    ['prezent x, zwrot', { paid: true, method: 'manual', note: 'prezent, zwrot' }],
+    ['londyn', { paid: false, method: null, note: 'londyn' }],
+    ['xbox', { paid: false, method: null, note: 'xbox' }],
+    ['taxi', { paid: false, method: null, note: 'taxi' }],
+    ['ubezpieczenie domu', { paid: false, method: null, note: 'ubezpieczenie domu' }],
+    [null, { paid: false, method: null, note: '' }],
+  ])('„%s”', (input, expected) => {
+    expect(parseStatus(input)).toEqual(expected)
+  })
+})
+
+describe('guessGroup', () => {
+  it('przypisuje grupę po początku nazwy', () => {
+    expect(guessGroup('nadpłata dom')).toBe('savings')
+    expect(guessGroup('Oszczędności PekaO')).toBe('savings')
+    expect(guessGroup('konsolidacja nadpłata')).toBe('savings')
+    expect(guessGroup('na pekao')).toBe('savings')
+    expect(guessGroup(' Księgowa')).toBe('business')
+    expect(guessGroup('działalność koszty')).toBe('business')
+    expect(guessGroup('czynsz')).toBe('regular')
+    expect(guessGroup('konsolidacja')).toBe('regular')
+  })
+})
+
+describe('parseWorkbook', () => {
+  it('odczytuje miesiące z dat w wierszu 1 (także z formuły EDATE)', () => {
+    expect(byName('2026').months).toEqual([
+      { year: 2026, month: 1, amountCol: 3 },
+      { year: 2026, month: 2, amountCol: 5 },
+      { year: 2026, month: 3, amountCol: 7 },
+    ])
+  })
+
+  it('obsługuje odwróconą kolejność miesięcy', () => {
+    const s = byName('Nowy 2021')
+    expect(s.months.map((m) => m.month)).toEqual([3, 2, 1])
+    const czynsz = row(s, 'expense', 'Czynsz')
+    expect(cell(czynsz, 2021, 1)?.amount).toBe(101000)
+    expect(cell(czynsz, 2021, 3)?.amount).toBe(103000)
+  })
+
+  it('obsługuje arkusz zaczynający się od maja', () => {
+    expect(byName('2025').months.map((m) => [m.year, m.month])).toEqual([
+      [2025, 5],
+      [2025, 6],
+    ])
+  })
+
+  it('rozpoznaje sekcje po etykietach', () => {
+    const kinds = (s: ParsedSheet) => s.rows.map((r) => `${r.kind}:${r.name.trim()}`)
+    expect(kinds(byName('2026'))).toEqual([
+      'expense:czynsz',
+      'expense:prąd',
+      'expense:Oszczędności PekaO',
+      'expense:Księgowa',
+      'expense:karta',
+      'income:pensja',
+      'income:800+',
+      'tracker:hipoteka',
+      'tracker:karta',
+    ])
+    // Brak „Dochód” → przychody do „Zostaje”; brak „nadwyżka” → trackery poniżej „budżet”.
+    expect(kinds(byName('Nowy 2021'))).toEqual(['expense:Czynsz', 'expense:nadpłata dom', 'income:pensja', 'tracker:PPK'])
+  })
+
+  it('parsuje kwoty tekstowe w polskim formacie', () => {
+    expect(cell(row(byName('2026'), 'expense', 'Oszczędności PekaO'), 2026, 2)?.amount).toBe(100000)
+    expect(cell(row(byName('Nowy 2021'), 'income', 'pensja'), 2021, 1)?.amount).toBe(700000)
+  })
+
+  it('pusta komórka to brak wpisu, zero to zero', () => {
+    const s = byName('2026')
+    expect(cell(row(s, 'expense', 'Oszczędności PekaO'), 2026, 3)).toBeUndefined()
+    expect(cell(row(s, 'expense', 'karta'), 2026, 2)).toBeUndefined()
+    expect(cell(row(s, 'expense', 'Księgowa'), 2026, 2)).toMatchObject({ amount: 0, paid: false })
+  })
+
+  it('statusy i notatki', () => {
+    const s = byName('2026')
+    expect(cell(row(s, 'expense', 'czynsz'), 2026, 2)).toMatchObject({ paid: true, method: 'standing_order' })
+    expect(cell(row(s, 'expense', 'prąd'), 2026, 2)).toEqual({
+      year: 2026,
+      month: 2,
+      amount: -5050,
+      paid: true,
+      method: 'manual',
+      note: 'allegro',
+    })
+    expect(cell(row(s, 'expense', 'prąd'), 2026, 3)).toMatchObject({ paid: false, method: null, note: 'londyn' })
+    expect(cell(row(s, 'expense', 'Księgowa'), 2026, 1)).toMatchObject({ paid: true, method: 'manual', note: 'faktura' })
+  })
+
+  it('miesiące przed bieżącym z kwotą są zapłacone (poza trackerami)', () => {
+    const s = byName('2026')
+    expect(cell(row(s, 'expense', 'karta'), 2026, 1)).toMatchObject({ paid: true, method: null })
+    expect(cell(row(s, 'income', 'pensja'), 2026, 1)).toMatchObject({ paid: true })
+    expect(cell(row(s, 'income', 'pensja'), 2026, 2)).toMatchObject({ paid: false })
+    expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 1)).toMatchObject({ paid: false, amount: 25000000 })
+    expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 2)).toMatchObject({ note: 'nadpłata' })
+  })
+
+  it('zapamiętuje policzone wartości podsumowań i budżet', () => {
+    const s = byName('2026')
+    expect(s.references.find((r) => r.month === 1)?.values).toEqual({
+      kosztyBezOszczedzania: 183000,
+      koszty: 313000,
+      dochod: 850000,
+      zostaje: 567000,
+      nadwyzka: 67000,
+    })
+    expect(s.references.find((r) => r.month === 3)?.values).toEqual({ koszty: 221000 })
+    expect(s.budgets.map((b) => [b.month, b.amount])).toEqual([
+      [1, 500000],
+      [2, 500000],
+      [3, 400000],
+    ])
+  })
+
+  it('ostrzega o notatce przy pustej kwocie', () => {
+    expect(byName('2026').warnings.some((w) => w.includes('H16') && w.includes('spłacona?'))).toBe(true)
+  })
+})
+
+describe('buildImportPlan', () => {
+  const plan = buildImportPlan(parsed)
+  const draft = (key: string) => plan.categories.find((c) => c.key === key)
+
+  it('łączy tę samą nazwę z różnych lat w jedną kategorię', () => {
+    expect(plan.categories.filter((c) => c.key === 'expense:czynsz')).toHaveLength(1)
+    expect(draft('expense:czynsz')).toMatchObject({ name: 'czynsz', defaultAmount: 120000, years: [2026, 2025, 2021] })
+  })
+
+  it('„karta” wśród wydatków i wśród trackerów to różne kategorie', () => {
+    expect(draft('expense:karta')?.kind).toBe('expense')
+    expect(draft('tracker:karta')?.kind).toBe('tracker')
+  })
+
+  it('zgaduje grupy i domyślnie wlicza przychody do bilansu', () => {
+    expect(draft('expense:oszczędności pekao')?.group).toBe('savings')
+    expect(draft('expense:nadpłata dom')?.group).toBe('savings')
+    expect(draft('expense:księgowa')?.group).toBe('business')
+    expect(draft('expense:prąd')?.group).toBe('regular')
+    expect(draft('income:800+')).toMatchObject({ group: null, includeInBalance: true })
+    expect(draft('tracker:ppk')).toMatchObject({ group: null, includeInBalance: null })
+  })
+
+  it('wykrywa konflikt miesięcy między arkuszami', () => {
+    const conflicts = findConflicts(parsed)
+    expect(conflicts).toEqual([{ id: expect.any(String), sheets: ['2025', '2025 kopia'], months: [{ year: 2025, month: 6 }] }])
+  })
+
+  it('w konflikcie domyślnie wygrywa pierwszy arkusz, można wybrać inny', () => {
+    const juneCzynsz = (p: ImportPlan) =>
+      p.entries.filter((e) => e.categoryKey === 'expense:czynsz' && e.year === 2025 && e.month === 6)
+    expect(juneCzynsz(plan).map((e) => e.amount)).toEqual([110000])
+
+    const [conflict] = findConflicts(parsed)
+    const other = buildImportPlan(parsed, { [conflict!.id]: '2025 kopia' })
+    expect(juneCzynsz(other).map((e) => e.amount)).toEqual([999900])
+    expect(other.references.filter((r) => r.year === 2025 && r.month === 6).map((r) => r.sheetName)).toEqual(['2025 kopia'])
+    // Maj należy tylko do „2025”.
+    expect(other.entries.some((e) => e.categoryKey === 'income:pensja' && e.year === 2025 && e.month === 5)).toBe(true)
+  })
+
+  it('importuje tylko wybrane arkusze', () => {
+    const only2021 = buildImportPlan([byName('Nowy 2021')])
+    expect(new Set(only2021.entries.map((e) => e.year))).toEqual(new Set([2021]))
+    expect(only2021.categories.map((c) => c.key)).toEqual([
+      'expense:czynsz',
+      'expense:nadpłata dom',
+      'income:pensja',
+      'tracker:ppk',
+    ])
+  })
+})
+
+describe('applyImport + compareWithSheet', () => {
+  async function importAndCompare(plan: ImportPlan) {
+    const db = new BudgetDatabase(`import-${Math.random()}`)
+    const repo = new DexieBudgetRepository(db)
+    const result = await applyImport(plan, repo)
+    const categories = await repo.listCategories()
+    const entries = (await Promise.all(result.years.map((y) => repo.listEntries(y)))).flat()
+    const budgets = (await Promise.all(result.years.map((y) => repo.listMonthBudgets(y)))).flat()
+    const report = compareWithSheet(plan.references, categories, entries, budgets)
+    await db.delete()
+    return { result, report, categories }
+  }
+
+  it('zapisuje dane i pokazuje tylko faktyczne różnice względem arkusza', async () => {
+    const { result, report } = await importAndCompare(buildImportPlan(parsed))
+    expect(result).toMatchObject({ categoriesCreated: 11, categoriesUpdated: 0, years: [2021, 2025, 2026] })
+    // 2026: 5 + 5 + 1, 2021: 3 × 2, 2025: 2 × 4
+    expect(report.compared).toBe(25)
+    // Luty 2026: arkusz ma ręcznie wpisane 2 200,00, my liczymy 1200 − 50,50 + 1000 + 0 = 2 149,50.
+    expect(report.differences).toEqual([
+      { year: 2026, month: 2, sheetName: '2026', field: 'koszty', sheet: 220000, ours: 214950, diff: -5050 },
+    ])
+  })
+
+  it('zmiana includeInBalance w podglądzie wpływa na zapis i walidację', async () => {
+    const plan = buildImportPlan(parsed)
+    plan.categories.find((c) => c.key === 'income:800+')!.includeInBalance = false
+    const { report, categories } = await importAndCompare(plan)
+    expect(categories.find((c) => c.name === '800+')).toMatchObject({ kind: 'income', includeInBalance: false })
+    const jan = report.differences.filter((d) => d.year === 2026 && d.month === 1)
+    expect(jan.map((d) => [d.field, d.diff])).toEqual([
+      ['dochod', -80000],
+      ['zostaje', -80000],
+      ['nadwyzka', -80000],
+    ])
+  })
+
+  it('ponowny import nie dubluje danych', async () => {
+    const db = new BudgetDatabase(`reimport-${Math.random()}`)
+    const repo = new DexieBudgetRepository(db)
+    const plan = buildImportPlan(parsed)
+    await applyImport(plan, repo)
+    const again = await applyImport(plan, repo)
+    expect(again).toMatchObject({ categoriesCreated: 0, categoriesUpdated: 11 })
+    expect(await repo.listCategories()).toHaveLength(11)
+    expect(await repo.listEntries(2026)).toHaveLength(plan.entries.filter((e) => e.year === 2026).length)
+    await db.delete()
+  })
+})

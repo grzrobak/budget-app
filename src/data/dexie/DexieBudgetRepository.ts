@@ -42,16 +42,30 @@ export class DexieBudgetRepository implements BudgetRepository {
   }
 
   async upsertEntry(input: EntryInput): Promise<Entry> {
-    assertMonth(input.month)
-    assertAmount(input.amount)
+    const [entry] = await this.upsertEntries([input])
+    return entry!
+  }
+
+  async upsertEntries(inputs: readonly EntryInput[]): Promise<Entry[]> {
+    for (const input of inputs) {
+      assertMonth(input.month)
+      assertAmount(input.amount)
+    }
     return this.db.transaction('rw', this.db.entries, async () => {
       const existing = await this.db.entries
         .where('[categoryId+year+month]')
-        .equals([input.categoryId, input.year, input.month])
-        .first()
-      const entry: Entry = { ...input, id: existing?.id ?? this.newId(), updatedAt: this.now() }
-      await this.db.entries.put(entry)
-      return entry
+        .anyOf(inputs.map((i) => [i.categoryId, i.year, i.month]))
+        .toArray()
+      const idByKey = new Map(existing.map((e) => [entryKey(e), e.id]))
+      const updatedAt = this.now()
+      const entries = inputs.map((input): Entry => {
+        const key = entryKey(input)
+        const id = idByKey.get(key) ?? this.newId()
+        idByKey.set(key, id) // duplikat w jednym wywołaniu nadpisuje ten sam rekord
+        return { ...input, id, updatedAt }
+      })
+      await this.db.entries.bulkPut(entries)
+      return entries
     })
   }
 
@@ -70,3 +84,5 @@ export class DexieBudgetRepository implements BudgetRepository {
     })
   }
 }
+
+const entryKey = (e: Pick<Entry, 'categoryId' | 'year' | 'month'>) => `${e.categoryId}|${e.year}|${e.month}`

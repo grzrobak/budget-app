@@ -1,0 +1,297 @@
+import { useMemo, useState, type ChangeEvent } from 'react'
+import { read } from 'xlsx'
+import { repository } from '../data'
+import { formatPLN } from '../domain/money'
+import type { ExpenseGroup } from '../domain/types'
+import { applyImport, type ImportResult } from '../import/apply'
+import { parseWorkbook, type ParsedSheet } from '../import/parseWorkbook'
+import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan } from '../import/plan'
+import { compareWithSheet, FIELD_LABELS, type ValidationReport } from '../import/validate'
+import { monthLabel } from './months'
+
+const GROUP_LABELS: Record<ExpenseGroup, string> = {
+  regular: 'zwykłe',
+  savings: 'oszczędności',
+  business: 'działalność',
+}
+
+type Override = Partial<Pick<CategoryDraft, 'group' | 'includeInBalance'>>
+
+interface Done {
+  result: ImportResult
+  report: ValidationReport
+}
+
+export default function ImportScreen() {
+  const [fileName, setFileName] = useState<string | null>(null)
+  const [sheets, setSheets] = useState<ParsedSheet[]>([])
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [winners, setWinners] = useState<Record<string, string>>({})
+  const [overrides, setOverrides] = useState<Record<string, Override>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<Done | null>(null)
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setError(null)
+    setDone(null)
+    setWinners({})
+    setOverrides({})
+    try {
+      // Plik jest czytany lokalnie – nie opuszcza przeglądarki.
+      const wb = read(await file.arrayBuffer(), { type: 'array' })
+      const now = new Date()
+      const parsed = parseWorkbook(wb, { today: { year: now.getFullYear(), month: now.getMonth() + 1 } })
+      setFileName(file.name)
+      setSheets(parsed)
+      setSelected(new Set(parsed.filter((s) => s.months.length > 0).map((s) => s.name)))
+    } catch (err) {
+      setError(`Nie udało się odczytać pliku: ${String(err)}`)
+      setSheets([])
+    }
+  }
+
+  const chosen = useMemo(() => sheets.filter((s) => selected.has(s.name)), [sheets, selected])
+  const conflicts = useMemo(() => findConflicts(chosen), [chosen])
+  const plan: ImportPlan = useMemo(() => {
+    const p = buildImportPlan(chosen, winners)
+    return { ...p, categories: p.categories.map((c) => ({ ...c, ...overrides[c.key] })) }
+  }, [chosen, winners, overrides])
+
+  const toggleSheet = (name: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+
+  const override = (key: string, change: Override) =>
+    setOverrides((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }))
+
+  async function runImport() {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await applyImport(plan, repository)
+      const categories = await repository.listCategories()
+      const entries = (await Promise.all(result.years.map((y) => repository.listEntries(y)))).flat()
+      const budgets = (await Promise.all(result.years.map((y) => repository.listMonthBudgets(y)))).flat()
+      setDone({ result, report: compareWithSheet(plan.references, categories, entries, budgets) })
+    } catch (err) {
+      setError(`Import nie powiódł się: ${String(err)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const expenses = plan.categories.filter((c) => c.kind === 'expense')
+  const incomes = plan.categories.filter((c) => c.kind === 'income')
+  const trackers = plan.categories.filter((c) => c.kind === 'tracker')
+
+  return (
+    <section className="import">
+      <h2>Import z arkusza</h2>
+      <p className="hint">Plik jest czytany wyłącznie w przeglądarce i nigdzie nie jest wysyłany.</p>
+      <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} />
+      {error && <p role="alert" className="error">{error}</p>}
+
+      {sheets.length > 0 && !done && (
+        <>
+          <h3>Arkusze w pliku {fileName}</h3>
+          <ul className="plain">
+            {sheets.map((s) => {
+              const sorted = [...s.months].sort((a, b) => a.year - b.year || a.month - b.month)
+              const first = sorted[0]
+              const last = sorted.at(-1)
+              return (
+                <li key={s.name}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(s.name)}
+                      disabled={s.months.length === 0}
+                      onChange={() => toggleSheet(s.name)}
+                    />{' '}
+                    <strong>{s.name}</strong>{' '}
+                    {first && last
+                      ? `– ${monthLabel(first.year, first.month)} … ${monthLabel(last.year, last.month)}, ${s.rows.length} pozycji`
+                      : '– brak miesięcy'}
+                  </label>
+                  {s.warnings.length > 0 && (
+                    <details>
+                      <summary>Ostrzeżenia ({s.warnings.length})</summary>
+                      <ul>
+                        {s.warnings.map((w, i) => (
+                          <li key={i}>{w}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+
+          {conflicts.length > 0 && (
+            <>
+              <h3>Te same miesiące w kilku arkuszach</h3>
+              {conflicts.map((c) => (
+                <div key={c.id} className="warning">
+                  <p>
+                    Arkusze {c.sheets.map((n) => `„${n}”`).join(', ')} zawierają te same miesiące:{' '}
+                    {c.months.map((m) => monthLabel(m.year, m.month)).join(', ')}.
+                  </p>
+                  <label>
+                    Wygrywa:{' '}
+                    <select
+                      value={winners[c.id] ?? c.sheets[0]}
+                      onChange={(e) => setWinners((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                    >
+                      {c.sheets.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ))}
+            </>
+          )}
+
+          <h3>Wydatki ({expenses.length})</h3>
+          <div className="table-scroll">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Pozycja</th>
+                  <th>Grupa</th>
+                  <th>Kwota domyślna</th>
+                  <th>Lata</th>
+                </tr>
+              </thead>
+              <tbody>
+                {expenses.map((c) => (
+                  <tr key={c.key}>
+                    <th scope="row">{c.name}</th>
+                    <td>
+                      <select value={c.group ?? 'regular'} onChange={(e) => override(c.key, { group: e.target.value as ExpenseGroup })}>
+                        {(Object.keys(GROUP_LABELS) as ExpenseGroup[]).map((g) => (
+                          <option key={g} value={g}>
+                            {GROUP_LABELS[g]}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="num">{formatPLN(c.defaultAmount)}</td>
+                    <td>{c.years.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Przychody ({incomes.length})</h3>
+          <div className="table-scroll">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Pozycja</th>
+                  <th>Wlicza się do bilansu</th>
+                  <th>Kwota domyślna</th>
+                  <th>Lata</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incomes.map((c) => (
+                  <tr key={c.key}>
+                    <th scope="row">{c.name}</th>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`${c.name} wlicza się do bilansu`}
+                        checked={c.includeInBalance ?? true}
+                        onChange={(e) => override(c.key, { includeInBalance: e.target.checked })}
+                      />
+                    </td>
+                    <td className="num">{formatPLN(c.defaultAmount)}</td>
+                    <td>{c.years.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Wiersze informacyjne ({trackers.length})</h3>
+          <p>{trackers.map((c) => c.name).join(', ') || '–'}</p>
+
+          {plan.warnings.length > 0 && (
+            <ul className="warning">
+              {plan.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+
+          <p>
+            Do zapisania: {plan.categories.length} kategorii, {plan.entries.length} wpisów, {plan.budgets.length} budżetów
+            miesięcznych. Istniejące wpisy z tych samych miesięcy zostaną nadpisane.
+          </p>
+          <button className="primary" disabled={busy || chosen.length === 0} onClick={runImport}>
+            {busy ? 'Importowanie…' : 'Importuj'}
+          </button>
+        </>
+      )}
+
+      {done && <ImportReport done={done} />}
+    </section>
+  )
+}
+
+function ImportReport({ done: { result, report } }: { done: Done }) {
+  return (
+    <>
+      <h3>Zaimportowano</h3>
+      <p>
+        Kategorie: {result.categoriesCreated} nowych, {result.categoriesUpdated} zaktualizowanych. Wpisy: {result.entries}.
+        Budżety miesięczne: {result.budgets}. Lata: {result.years.join(', ')}.
+      </p>
+      <h3>Porównanie z podsumowaniami arkusza</h3>
+      <p>
+        Porównano {report.compared} wartości, różnic: {report.differences.length}.
+        {report.differences.length > 0 && ' Różnice mogą wynikać z ręcznie zmienionych formuł w arkuszu.'}
+      </p>
+      {report.differences.length > 0 && (
+        <div className="table-scroll">
+          <table className="grid">
+            <thead>
+              <tr>
+                <th>Miesiąc</th>
+                <th>Arkusz</th>
+                <th>Wartość</th>
+                <th>W arkuszu</th>
+                <th>U nas</th>
+                <th>Różnica</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.differences.map((d) => (
+                <tr key={`${d.sheetName}|${d.year}|${d.month}|${d.field}`}>
+                  <th scope="row">{monthLabel(d.year, d.month)}</th>
+                  <td>{d.sheetName}</td>
+                  <td>{FIELD_LABELS[d.field]}</td>
+                  <td className="num">{formatPLN(d.sheet)}</td>
+                  <td className="num">{formatPLN(d.ours)}</td>
+                  <td className="num">{formatPLN(d.diff)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  )
+}

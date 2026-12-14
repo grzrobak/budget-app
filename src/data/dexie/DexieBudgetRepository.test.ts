@@ -81,6 +81,18 @@ describe('DexieBudgetRepository – wpisy', () => {
     await expect(db.entries.add({ ...cell(), id: 'inny', updatedAt: 0 })).rejects.toThrow()
   })
 
+  it('upsertEntries zapisuje wiele wpisów naraz, aktualizując istniejące', async () => {
+    const existing = await repo.upsertEntry(cell())
+    const saved = await repo.upsertEntries([cell({ amount: 1 }), cell({ month: 4 }), cell({ month: 5 })])
+    expect(saved[0]).toMatchObject({ id: existing.id, amount: 1 })
+    expect(await repo.listEntries(2026)).toHaveLength(3)
+  })
+
+  it('upsertEntries z duplikatem klucza zostawia jeden rekord (ostatni wygrywa)', async () => {
+    await repo.upsertEntries([cell({ amount: 1 }), cell({ amount: 2 })])
+    expect((await repo.listEntries(2026)).map((e) => e.amount)).toEqual([2])
+  })
+
   it('waliduje miesiąc i kwotę', async () => {
     await expect(repo.upsertEntry(cell({ month: 13 }))).rejects.toThrow(RangeError)
     await expect(repo.upsertEntry(cell({ amount: 12.5 }))).rejects.toThrow(RangeError)
