@@ -1,7 +1,7 @@
 import type { Grosze } from '../../domain/money'
 import { parsePLN } from '../../domain/money'
 import { nameKey } from '../../domain/names'
-import type { ExpenseGroup, PaymentMethod } from '../../domain/types'
+import type { Accounting, PaymentMethod } from '../../domain/types'
 
 /** Wartość komórki po odczycie: liczba (policzona wartość formuły też), tekst albo Date. */
 export type CellValue = number | string | boolean | Date | null | undefined
@@ -63,8 +63,11 @@ export function parseStatus(value: CellValue): ParsedStatus {
 const SAVINGS_PREFIXES = ['nadpłata', 'oszczędności', 'konsolidacja nadpłata', 'na pekao']
 const BUSINESS_PREFIXES = ['księgowa', 'działalność']
 
-/** Grupa wydatku zgadnięta po nazwie; użytkownik może ją zmienić w podglądzie importu. */
-export function guessGroup(name: string): ExpenseGroup {
+/**
+ * Rozliczenie wydatku (obliczenia) zgadnięte po nazwie; użytkownik może je zmienić w podglądzie importu.
+ * Grupa prezentacji to osobna rzecz – `defaultGroupName` z `src/domain/groups`.
+ */
+export function guessAccounting(name: string): Accounting {
   const key = nameKey(name)
   if (SAVINGS_PREFIXES.some((p) => key.startsWith(p))) return 'savings'
   if (BUSINESS_PREFIXES.some((p) => key.startsWith(p))) return 'business'

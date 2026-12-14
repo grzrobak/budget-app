@@ -1,6 +1,7 @@
 import type { Grosze } from '../../domain/money'
-import type { ExpenseGroup, PaymentMethod } from '../../domain/types'
-import { guessGroup, nameKey } from './cells'
+import { defaultGroupName } from '../../domain/groups'
+import type { Accounting, Id, PaymentMethod } from '../../domain/types'
+import { guessAccounting, nameKey } from './cells'
 import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, SkippedNote, YearMonth } from './parseWorkbook'
 
 export const monthKey = (ym: YearMonth) => `${ym.year}-${String(ym.month).padStart(2, '0')}`
@@ -11,7 +12,12 @@ export interface CategoryDraft {
   key: string
   kind: RowKind
   name: string
-  group: ExpenseGroup | null
+  /** Wydatki: rozliczenie (obliczenia). */
+  accounting: Accounting | null
+  /** Wydatki: grupa prezentacji wg domyślnego mapowania nazw (nieznane → „Inne”). */
+  groupName: string | null
+  /** Wydatki: grupa wybrana w podglądzie (ma pierwszeństwo przed `groupName`). */
+  groupId: Id | null
   includeInBalance: boolean | null
   defaultAmount: Grosze
   order: number
@@ -118,7 +124,9 @@ export function buildImportPlan(
         key,
         kind: row.kind,
         name: row.name.trim(),
-        group: row.kind === 'expense' ? guessGroup(row.name) : null,
+        accounting: row.kind === 'expense' ? guessAccounting(row.name) : null,
+        groupName: row.kind === 'expense' ? defaultGroupName(row.name) : null,
+        groupId: null,
         includeInBalance: row.kind === 'income' ? true : null,
         defaultAmount: row.defaultAmount,
         order: drafts.size + 1,

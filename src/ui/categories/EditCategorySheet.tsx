@@ -1,24 +1,31 @@
 import { useState, type FormEvent } from 'react'
 import { formatPLN, parsePLN, toInputValue } from '../../domain/money'
-import { GROUP_LABELS } from '../../domain/monthView'
+import { ACCOUNTING_ORDER } from '../../domain/groups'
 import { categoryNameError } from '../../domain/names'
-import type { Category, ExpenseGroup } from '../../domain/types'
+import type { Accounting, Category, Group } from '../../domain/types'
 import Sheet from '../Sheet'
 
-const EXPENSE_GROUPS: ExpenseGroup[] = ['regular', 'savings', 'business']
+const ACCOUNTING_HINTS: Record<Accounting, [string, string]> = {
+  regular: ['Zwykłe', 'Koszty i Koszty bez oszczędzania'],
+  savings: ['Oszczędności', 'Koszty, ale nie Koszty bez oszczędzania'],
+  business: ['Działalność', 'Koszty; pomniejsza Dochód'],
+}
 const KIND_LABEL = { income: 'Przychód', expense: 'Wydatek', tracker: 'Saldo (nie wpływa na podsumowania)' }
 
 interface Props {
   category: Category
   categories: readonly Category[]
+  groups: readonly Group[]
   onClose: () => void
   onSave: (category: Category) => Promise<void>
 }
 
-export default function EditCategorySheet({ category, categories, onClose, onSave }: Props) {
+export default function EditCategorySheet({ category, categories, groups, onClose, onSave }: Props) {
+  const sortedGroups = [...groups].sort((a, b) => a.order - b.order)
   const [name, setName] = useState(category.name)
   const [amountText, setAmountText] = useState(toInputValue(category.defaultAmount))
-  const [group, setGroup] = useState<ExpenseGroup>(category.kind === 'expense' ? category.group : 'regular')
+  const [accounting, setAccounting] = useState<Accounting>(category.kind === 'expense' ? category.accounting : 'regular')
+  const [groupId, setGroupId] = useState(category.kind === 'expense' ? category.groupId : (sortedGroups[0]?.id ?? ''))
   const [included, setIncluded] = useState(category.kind === 'income' ? category.includeInBalance : true)
   const [archived, setArchived] = useState(category.archived)
   const [busy, setBusy] = useState(false)
@@ -33,7 +40,7 @@ export default function EditCategorySheet({ category, categories, onClose, onSav
     setBusy(true)
     const base = { ...category, name: name.trim().replace(/\s+/g, ' '), defaultAmount: amount, archived }
     const next: Category =
-      base.kind === 'expense' ? { ...base, group } : base.kind === 'income' ? { ...base, includeInBalance: included } : base
+      base.kind === 'expense' ? { ...base, accounting, groupId } : base.kind === 'income' ? { ...base, includeInBalance: included } : base
     try {
       await onSave(next)
     } finally {
@@ -53,15 +60,28 @@ export default function EditCategorySheet({ category, categories, onClose, onSav
         <p className="hint">Rodzaj: {KIND_LABEL[category.kind]}</p>
 
         {category.kind === 'expense' && (
-          <fieldset className="choice">
-            <legend>Grupa</legend>
-            {EXPENSE_GROUPS.map((g) => (
-              <label key={g}>
-                <input type="radio" name="group" checked={group === g} onChange={() => setGroup(g)} />
-                {GROUP_LABELS[g]}
-              </label>
-            ))}
-          </fieldset>
+          <>
+            <label className="field">
+              <span>Grupa (prezentacja)</span>
+              <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                {!sortedGroups.some((g) => g.id === groupId) && <option value={groupId}>(brak grupy)</option>}
+                {sortedGroups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset className="choice accounting-choice">
+              <legend>Rozliczenie (obliczenia)</legend>
+              {ACCOUNTING_ORDER.map((a) => (
+                <label key={a}>
+                  <input type="radio" name="accounting" checked={accounting === a} onChange={() => setAccounting(a)} />
+                  {ACCOUNTING_HINTS[a][0]} <small className="hint">– {ACCOUNTING_HINTS[a][1]}</small>
+                </label>
+              ))}
+            </fieldset>
+          </>
         )}
 
         <label className="field">

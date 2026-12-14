@@ -48,7 +48,7 @@ export default function YearScreen() {
     const budgets = MONTHS.map((m) => data.budgets.find((b) => b.month === m)?.amount ?? null)
     const nadwyzka = summary.months.map((s, i) => (budgets[i] === null ? null : s.nadwyzka))
     return {
-      sections: yearGrid(data.categories, data.entries, year),
+      sections: yearGrid(data.categories, data.groups, data.entries, year),
       summary,
       budgets,
       nadwyzka,
@@ -175,10 +175,24 @@ export default function YearScreen() {
               {view.sections.map((section) => (
                 <tbody key={section.id} className={`group group-${section.id}`}>
                   <tr className="group-header">
-                    <th className="name-col" scope="rowgroup">
+                    <th className="name-col" scope="rowgroup" title={section.label}>
+                      {section.color && (
+                        <span className="group-swatch" style={{ background: section.color }} aria-hidden="true" />
+                      )}
                       {section.label}
                     </th>
-                    <td colSpan={13} />
+                    {section.monthTotals ? (
+                      <>
+                        {section.monthTotals.map((t, i) => (
+                          <td key={i} className={`num ${colClass(i + 1) ?? ''}`} aria-label={`Suma: ${section.label}, ${MONTH_NAMES[i]}`}>
+                            {t === 0 ? '' : formatAmount(t)}
+                          </td>
+                        ))}
+                        <td className="total-col num">{formatAmount(section.total ?? 0)}</td>
+                      </>
+                    ) : (
+                      <td colSpan={13} />
+                    )}
                   </tr>
                   {section.rows.map(({ category, cells, total }) => (
                     <tr key={category.id}>

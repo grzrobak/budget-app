@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { repository, type CategoryInput, type EntryInput } from '../../data'
 import type { Grosze } from '../../domain/money'
-import type { Category, Entry, Id, Month, MonthBudget } from '../../domain/types'
+import type { Category, Entry, Group, Id, Month, MonthBudget } from '../../domain/types'
 
 export interface YearData {
   categories: Category[]
+  groups: Group[]
   entries: Entry[]
   budgets: MonthBudget[]
 }
@@ -23,9 +24,14 @@ export function useYearData(year: number) {
   useEffect(() => {
     let cancelled = false
     setData(null)
-    Promise.all([repository.listCategories(), repository.listEntries(year), repository.listMonthBudgets(year)])
-      .then(([categories, entries, budgets]) => {
-        if (!cancelled) setData({ categories, entries, budgets })
+    Promise.all([
+      repository.listCategories(),
+      repository.listGroups(),
+      repository.listEntries(year),
+      repository.listMonthBudgets(year),
+    ])
+      .then(([categories, groups, entries, budgets]) => {
+        if (!cancelled) setData({ categories, groups, entries, budgets })
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(String(e))

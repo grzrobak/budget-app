@@ -1076,3 +1076,63 @@ button.icon {
 .backup-reminder p {
   margin: 0;
 }
+
+/* ---------- Grupy prezentacji ---------- */
+
+.group-swatch {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 0.2rem;
+  margin-right: 0.4rem;
+  vertical-align: baseline;
+  flex: none;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+}
+
+.section-heading .section-label {
+  flex: 1;
+}
+
+.section-heading .section-total {
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.year-table .group-header td.num {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #444;
+}
+
+.color-field input[type='color'] {
+  width: 4rem;
+  height: 2.25rem;
+  padding: 0.1rem;
+}
+
+.danger-zone {
+  border: 1px solid #e0b4b4;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin-top: 1rem;
+}
+
+.danger-zone legend {
+  color: #b00020;
+  font-weight: 600;
+}
+
+.accounting-choice label {
+  display: block;
+}
+
+.categories .segmented {
+  max-width: 28rem;
+  margin-bottom: 0.5rem;
+}

@@ -1,5 +1,6 @@
 import type { BudgetRepository, CategoryInput, MonthsDataCount } from '../../data/repository'
-import type { Category, Id } from '../../domain/types'
+import { resolveGroupId } from '../../domain/groups'
+import type { Category, Group, Id } from '../../domain/types'
 import { nameKey } from './cells'
 import type { CategoryDraft, ImportPlan } from './plan'
 
@@ -26,7 +27,20 @@ export interface ImportResult {
 
 const existingKey = (c: Category) => `${c.kind}:${nameKey(c.name)}`
 
-function toInput(draft: CategoryDraft, existing: Category | undefined): CategoryInput {
+/**
+ * Grupa wydatku z podglądu: wybrana ręcznie, a bez wyboru – obecna grupa istniejącej kategorii
+ * (nie przenosimy jej po cichu), a dla nowej – wg mapowania nazw (brak takiej grupy → „Inne”).
+ */
+export function draftGroupId(draft: CategoryDraft, groups: readonly Group[], existing?: Category): Id | undefined {
+  const known = (id: Id | null | undefined) => (id && groups.some((g) => g.id === id) ? id : undefined)
+  return (
+    known(draft.groupId) ??
+    known(existing?.kind === 'expense' ? existing.groupId : undefined) ??
+    resolveGroupId(draft.groupName ?? '', groups)
+  )
+}
+
+function toInput(draft: CategoryDraft, existing: Category | undefined, groups: readonly Group[]): CategoryInput {
   const base = {
     id: existing?.id,
     name: draft.name,
@@ -35,8 +49,11 @@ function toInput(draft: CategoryDraft, existing: Category | undefined): Category
     archived: existing?.archived ?? false,
   }
   switch (draft.kind) {
-    case 'expense':
-      return { ...base, kind: 'expense', group: draft.group ?? 'regular' }
+    case 'expense': {
+      const groupId = draftGroupId(draft, groups, existing)
+      if (!groupId) throw new Error('Brak grup wydatków – dodaj grupę w ekranie Kategorie.')
+      return { ...base, kind: 'expense', accounting: draft.accounting ?? 'regular', groupId }
+    }
     case 'income':
       return { ...base, kind: 'income', includeInBalance: draft.includeInBalance ?? true }
     case 'tracker':
@@ -50,6 +67,7 @@ function toInput(draft: CategoryDraft, existing: Category | undefined): Category
  */
 export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode: ImportMode): Promise<ImportResult> {
   const existing = new Map((await repo.listCategories()).map((c) => [existingKey(c), c]))
+  const groups = await repo.listGroups()
   const ids = new Map<string, Id>()
   let created = 0
   let updated = 0
@@ -62,7 +80,7 @@ export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode
       kept++
       continue
     }
-    const saved = await repo.saveCategory(toInput(draft, match))
+    const saved = await repo.saveCategory(toInput(draft, match, groups))
     ids.set(draft.key, saved.id)
     if (match) updated++
     else created++

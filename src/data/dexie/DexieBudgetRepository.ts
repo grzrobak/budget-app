@@ -1,6 +1,6 @@
 import { Dexie } from 'dexie'
 import type { Grosze } from '../../domain/money'
-import type { Category, Entry, Id, Month, MonthBudget, Timestamp } from '../../domain/types'
+import type { Category, Entry, Group, Id, Month, MonthBudget, Timestamp } from '../../domain/types'
 import {
   assertAmount,
   assertMonth,
@@ -8,6 +8,7 @@ import {
   type BudgetRepository,
   type CategoryInput,
   type EntryInput,
+  type GroupInput,
   type MonthBudgetInput,
   type MonthsDataCount,
   type YearMonthKey,
@@ -40,6 +41,30 @@ export class DexieBudgetRepository implements BudgetRepository {
     const category = { ...input, id: input.id ?? this.newId(), updatedAt: this.now() } as Category
     await this.db.categories.put(category)
     return category
+  }
+
+  async listGroups(): Promise<Group[]> {
+    return this.db.groups.orderBy('order').toArray()
+  }
+
+  async saveGroup(input: GroupInput): Promise<Group> {
+    if (!/^#[0-9a-fA-F]{6}$/.test(input.color)) throw new Error(`Niepoprawny kolor: ${input.color}`)
+    const group: Group = { ...input, id: input.id ?? this.newId(), updatedAt: this.now() }
+    await this.db.groups.put(group)
+    return group
+  }
+
+  async deleteGroup(id: Id, moveToGroupId: Id): Promise<number> {
+    if (id === moveToGroupId) throw new Error('Nie można przenieść kategorii do usuwanej grupy.')
+    return this.db.transaction('rw', this.db.groups, this.db.categories, async () => {
+      if (!(await this.db.groups.get(moveToGroupId))) throw new Error('Grupa docelowa nie istnieje.')
+      const now = this.now()
+      const moved = await this.db.categories
+        .filter((c) => c.kind === 'expense' && c.groupId === id)
+        .modify({ groupId: moveToGroupId, updatedAt: now } as Partial<Category>)
+      await this.db.groups.delete(id)
+      return moved
+    })
   }
 
   async listEntries(year: number): Promise<Entry[]> {
@@ -172,8 +197,10 @@ export class DexieBudgetRepository implements BudgetRepository {
   }
 
   async importAll(data: BackupData): Promise<void> {
-    await this.db.transaction('rw', this.db.categories, this.db.entries, this.db.monthBudgets, async () => {
-      await Promise.all([this.db.categories.clear(), this.db.entries.clear(), this.db.monthBudgets.clear()])
+    const tables = [this.db.groups, this.db.categories, this.db.entries, this.db.monthBudgets]
+    await this.db.transaction('rw', tables, async () => {
+      await Promise.all(tables.map((t) => t.clear()))
+      await this.db.groups.bulkAdd(data.groups)
       await this.db.categories.bulkAdd(data.categories)
       await this.db.entries.bulkAdd(data.entries)
       await this.db.monthBudgets.bulkAdd(data.monthBudgets)
@@ -181,10 +208,11 @@ export class DexieBudgetRepository implements BudgetRepository {
   }
 
   async exportAll(): Promise<BackupData> {
-    return this.db.transaction('r', this.db.categories, this.db.entries, this.db.monthBudgets, async () => ({
+    return this.db.transaction('r', [this.db.groups, this.db.categories, this.db.entries, this.db.monthBudgets], async () => ({
       format: 'budget-app-backup' as const,
-      version: 1 as const,
+      version: 2 as const,
       exportedAt: new Date(this.now()).toISOString(),
+      groups: await this.db.groups.orderBy('order').toArray(),
       categories: await this.db.categories.orderBy('order').toArray(),
       entries: await this.db.entries.toArray(),
       monthBudgets: await this.db.monthBudgets.toArray(),

@@ -2,23 +2,18 @@ import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { read } from 'xlsx'
 import { repository } from '../../data'
 import { formatPLN } from '../../domain/money'
-import type { ExpenseGroup } from '../../domain/types'
+import { ACCOUNTING_LABELS, ACCOUNTING_ORDER } from '../../domain/groups'
+import type { Accounting, Category, Group } from '../../domain/types'
 import type { MonthsDataCount } from '../../data/repository'
 import { downloadBackup } from '../../ui/backupActions'
-import { applyImport, type ImportMode, type ImportResult } from './apply'
+import { applyImport, draftGroupId, type ImportMode, type ImportResult } from './apply'
 import { nameKey } from './cells'
 import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
 import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan, type SkippedNoteDraft } from './plan'
 import { compareWithSheet, FIELD_LABELS, type ValidationReport } from './validate'
 import { monthLabel } from '../../ui/months'
 
-const GROUP_LABELS: Record<ExpenseGroup, string> = {
-  regular: 'zwykłe',
-  savings: 'oszczędności',
-  business: 'działalność',
-}
-
-type Override = Partial<Pick<CategoryDraft, 'group' | 'includeInBalance'>>
+type Override = Partial<Pick<CategoryDraft, 'accounting' | 'groupId' | 'includeInBalance'>>
 
 interface Done {
   result: ImportResult
@@ -38,13 +33,16 @@ export default function LegacySheetImportScreen() {
   const [mode, setMode] = useState<ImportMode>('replace')
   /** Potwierdzenie trybu „zastąp”: ile danych zostanie usuniętych. */
   const [confirm, setConfirm] = useState<MonthsDataCount | null>(null)
-  /** Klucze (rodzaj:nazwa) kategorii, które już są w bazie. */
-  const [existingKeys, setExistingKeys] = useState<Set<string>>(new Set())
+  /** Kategorie, które już są w bazie, po kluczu (rodzaj:nazwa). */
+  const [existing, setExisting] = useState<Map<string, Category>>(new Map())
+  const [groups, setGroups] = useState<Group[]>([])
 
   useEffect(() => {
-    repository
-      .listCategories()
-      .then((cats) => setExistingKeys(new Set(cats.map((c) => `${c.kind}:${nameKey(c.name)}`))))
+    Promise.all([repository.listCategories(), repository.listGroups()])
+      .then(([cats, gs]) => {
+        setExisting(new Map(cats.map((c) => [`${c.kind}:${nameKey(c.name)}`, c])))
+        setGroups(gs)
+      })
       .catch((e: unknown) => setError(String(e)))
   }, [done])
 
@@ -125,7 +123,16 @@ export default function LegacySheetImportScreen() {
   }
 
   /** W trybie „zastąp” istniejące kategorie zostają bez zmian – ich ustawień nie edytujemy w podglądzie. */
-  const locked = (c: CategoryDraft) => mode === 'replace' && existingKeys.has(c.key)
+  const locked = (c: CategoryDraft) => mode === 'replace' && existing.has(c.key)
+  /** Ustawienia do pokazania: zablokowana (istniejąca) kategoria pokazuje swoje rzeczywiste ustawienia, nie zgadnięte. */
+  const shown = (c: CategoryDraft) => {
+    const e = locked(c) ? existing.get(c.key) : undefined
+    return {
+      groupId: e?.kind === 'expense' ? e.groupId : draftGroupId(c, groups, existing.get(c.key)),
+      accounting: e?.kind === 'expense' ? e.accounting : (c.accounting ?? 'regular'),
+      includeInBalance: e?.kind === 'income' ? e.includeInBalance : (c.includeInBalance ?? true),
+    }
+  }
 
   const expenses = plan.categories.filter((c) => c.kind === 'expense')
   const incomes = plan.categories.filter((c) => c.kind === 'income')
@@ -209,6 +216,7 @@ export default function LegacySheetImportScreen() {
                 <tr>
                   <th>Pozycja</th>
                   <th>Grupa</th>
+                  <th>Rozliczenie</th>
                   <th>Kwota domyślna</th>
                   <th>Lata</th>
                 </tr>
@@ -218,18 +226,34 @@ export default function LegacySheetImportScreen() {
                   <tr key={c.key}>
                     <th scope="row">
                       {c.name}
-                      {existingKeys.has(c.key) && <small className="hint"> (istnieje)</small>}
+                      {existing.has(c.key) && <small className="hint"> (istnieje)</small>}
                     </th>
                     <td>
                       <select
-                        value={c.group ?? 'regular'}
+                        aria-label={`Grupa: ${c.name}`}
+                        value={shown(c).groupId ?? ''}
                         disabled={locked(c)}
                         title={locked(c) ? 'Kategoria już istnieje – jej ustawienia zostaną bez zmian' : undefined}
-                        onChange={(e) => override(c.key, { group: e.target.value as ExpenseGroup })}
+                        onChange={(e) => override(c.key, { groupId: e.target.value })}
                       >
-                        {(Object.keys(GROUP_LABELS) as ExpenseGroup[]).map((g) => (
-                          <option key={g} value={g}>
-                            {GROUP_LABELS[g]}
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select
+                        aria-label={`Rozliczenie: ${c.name}`}
+                        value={shown(c).accounting}
+                        disabled={locked(c)}
+                        title={locked(c) ? 'Kategoria już istnieje – jej ustawienia zostaną bez zmian' : undefined}
+                        onChange={(e) => override(c.key, { accounting: e.target.value as Accounting })}
+                      >
+                        {ACCOUNTING_ORDER.map((a) => (
+                          <option key={a} value={a}>
+                            {ACCOUNTING_LABELS[a].toLocaleLowerCase('pl')}
                           </option>
                         ))}
                       </select>
@@ -258,13 +282,13 @@ export default function LegacySheetImportScreen() {
                   <tr key={c.key}>
                     <th scope="row">
                       {c.name}
-                      {existingKeys.has(c.key) && <small className="hint"> (istnieje)</small>}
+                      {existing.has(c.key) && <small className="hint"> (istnieje)</small>}
                     </th>
                     <td>
                       <input
                         type="checkbox"
                         aria-label={`${c.name} wlicza się do bilansu`}
-                        checked={c.includeInBalance ?? true}
+                        checked={shown(c).includeInBalance}
                         disabled={locked(c)}
                         onChange={(e) => override(c.key, { includeInBalance: e.target.checked })}
                       />

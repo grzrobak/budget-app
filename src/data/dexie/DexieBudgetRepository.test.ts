@@ -36,7 +36,7 @@ describe('DexieBudgetRepository – kategorie', () => {
     const created = await repo.saveCategory({
       name: 'czynsz',
       kind: 'expense',
-      group: 'regular',
+      accounting: 'regular', groupId: 'g-regular',
       defaultAmount: 120000,
       order: 2,
       archived: false,
@@ -108,7 +108,7 @@ describe('DexieBudgetRepository – usuwanie i przywracanie wpisów', () => {
   })
 
   it('deleteEntry nie usuwa kategorii', async () => {
-    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 0, order: 1, archived: false })
+    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 1, archived: false })
     const entry = await repo.upsertEntry(cell({ categoryId: cat.id }))
     await repo.deleteEntry(entry.id)
     expect(await repo.listCategories()).toHaveLength(1)
@@ -119,7 +119,7 @@ describe('DexieBudgetRepository – usuwanie i przywracanie wpisów', () => {
   })
 
   it('restoreEntry przywraca wpis z tym samym id', async () => {
-    const entry = await repo.upsertEntry(cell({ note: 'londyn', paid: true, method: 'manual' }))
+    const entry = await repo.upsertEntry(cell({ note: 'wakacje', paid: true, method: 'manual' }))
     await repo.deleteEntry(entry.id)
     clock = 9000
     const restored = await repo.restoreEntry(entry)
@@ -210,8 +210,9 @@ describe('DexieBudgetRepository – kopia zapasowa', () => {
     const budget = await repo.setMonthBudget(2026, 3, 500000)
     expect(await repo.exportAll()).toEqual({
       format: 'budget-app-backup',
-      version: 1,
+      version: 2,
       exportedAt: new Date(1000).toISOString(),
+      groups: await repo.listGroups(),
       categories: [cat],
       entries: [entry],
       monthBudgets: [budget],
@@ -219,9 +220,44 @@ describe('DexieBudgetRepository – kopia zapasowa', () => {
   })
 })
 
+describe('DexieBudgetRepository – grupy', () => {
+  it('saveGroup tworzy i zmienia grupę; zły kolor odrzucony', async () => {
+    const g = await repo.saveGroup({ name: 'Wakacje', order: 99, color: '#123abc' })
+    expect(g).toEqual({ id: expect.any(String), name: 'Wakacje', order: 99, color: '#123abc', updatedAt: 1000 })
+    clock = 2000
+    await repo.saveGroup({ ...g, name: 'Podróże' })
+    expect((await repo.listGroups()).find((x) => x.id === g.id)).toMatchObject({ name: 'Podróże', updatedAt: 2000 })
+    await expect(repo.saveGroup({ name: 'x', order: 1, color: 'red' })).rejects.toThrow()
+  })
+
+  it('deleteGroup przenosi kategorie (także zarchiwizowane) do wybranej grupy', async () => {
+    const a = await repo.saveGroup({ name: 'A', order: 100, color: '#000000' })
+    const b = await repo.saveGroup({ name: 'B', order: 101, color: '#ffffff' })
+    const base = { kind: 'expense' as const, accounting: 'regular' as const, defaultAmount: 0, order: 1 }
+    const c1 = await repo.saveCategory({ ...base, name: 'x', groupId: a.id, archived: false })
+    const c2 = await repo.saveCategory({ ...base, name: 'y', groupId: a.id, archived: true })
+    const c3 = await repo.saveCategory({ ...base, name: 'z', groupId: b.id, archived: false })
+
+    await expect(repo.deleteGroup(a.id, a.id)).rejects.toThrow()
+    await expect(repo.deleteGroup(a.id, 'brak')).rejects.toThrow()
+    expect((await repo.listGroups()).some((g) => g.id === a.id)).toBe(true)
+
+    clock = 3000
+    expect(await repo.deleteGroup(a.id, b.id)).toBe(2)
+    const cats = await repo.listCategories()
+    expect(cats.map((c) => [c.id, c.kind === 'expense' && c.groupId])).toEqual([
+      [c1.id, b.id],
+      [c2.id, b.id],
+      [c3.id, b.id],
+    ])
+    expect(cats.find((c) => c.id === c1.id)!.updatedAt).toBe(3000)
+    expect((await repo.listGroups()).some((g) => g.id === a.id)).toBe(false)
+  })
+})
+
 describe('DexieBudgetRepository – plan nowego roku', () => {
   it('zapisuje kategorie, wpisy i budżety; błąd wycofuje całość', async () => {
-    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 1000, order: 1, archived: false })
+    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 1000, order: 1, archived: false })
     await repo.createYearPlan(
       [{ ...cat, defaultAmount: 2000 }],
       [cell({ categoryId: cat.id, year: 2027, month: 1, amount: 2000 })],

@@ -12,12 +12,23 @@ export type Month = number
 export type CategoryKind = 'expense' | 'income' | 'tracker'
 
 /**
- * Grupa wydatku:
+ * Rozliczenie wydatku – steruje WYŁĄCZNIE obliczeniami:
  * - regular – zwykłe (domowe),
  * - savings – oszczędności: liczą się do Kosztów, ale nie do „Kosztów bez oszczędzania”,
  * - business – działalność: koszty firmy, pomniejszają Dochód.
+ * Niezależne od grupy prezentacji (`ExpenseCategory.groupId`).
  */
-export type ExpenseGroup = 'regular' | 'savings' | 'business'
+export type Accounting = 'regular' | 'savings' | 'business'
+
+/** Edytowalna grupa prezentacji wydatków (np. „Dom i media”, „Dzieci”). Nie wpływa na obliczenia. */
+export interface Group {
+  id: Id
+  name: string
+  order: number
+  /** Kolor jako #rrggbb. */
+  color: string
+  updatedAt: Timestamp
+}
 
 /** Sposób zapłaty: „zlecenie” (zlecenie stałe) albo „x” (ręcznie). */
 export type PaymentMethod = 'standing_order' | 'manual'
@@ -35,7 +46,10 @@ interface CategoryBase {
 
 export interface ExpenseCategory extends CategoryBase {
   kind: 'expense'
-  group: ExpenseGroup
+  /** Rozliczenie (obliczenia). */
+  accounting: Accounting
+  /** Grupa prezentacji (`Group.id`). Przychody i salda mają stałe sekcje. */
+  groupId: Id
 }
 
 export interface IncomeCategory extends CategoryBase {

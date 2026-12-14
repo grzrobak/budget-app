@@ -12,6 +12,7 @@ import {
   undoableEntries,
   type MonthRow,
 } from '../../domain/monthView'
+import { formatPLN } from '../../domain/money'
 import { monthSummary, paidProgress } from '../../domain/summary'
 import type { Category, Entry, Month } from '../../domain/types'
 import Toast, { type ToastData } from '../Toast'
@@ -49,7 +50,7 @@ export default function MonthScreen() {
     const monthEntries = data.entries.filter((e) => e.month === month)
     const budget = data.budgets.find((b) => b.month === month)?.amount ?? null
     return {
-      sections: monthSections(data.entries, data.categories, year, month),
+      sections: monthSections(data.entries, data.categories, data.groups, year, month),
       trackers: trackerRows(data.entries, data.categories, year, month),
       summary: monthSummary(monthEntries, data.categories, budget ?? 0),
       progress: paidProgress(monthEntries, data.categories),
@@ -135,7 +136,11 @@ export default function MonthScreen() {
           )}
           {view.sections.map((section) => (
             <section key={section.id} className="entry-section">
-              <h3>{section.label}</h3>
+              <h3 className="section-heading">
+                {section.color && <span className="group-swatch" style={{ background: section.color }} aria-hidden="true" />}
+                <span className="section-label">{section.label}</span>
+                <span className="section-total">{formatPLN(section.total)}</span>
+              </h3>
               <ul className="entry-list">
                 {section.rows.map((row) => (
                   <EntryRow
@@ -181,6 +186,7 @@ export default function MonthScreen() {
               year={year}
               month={month}
               categories={data.categories}
+              groups={data.groups}
               addable={view.addable}
               onSaveEntry={saveEntry}
               onSaveCategory={saveCategory}

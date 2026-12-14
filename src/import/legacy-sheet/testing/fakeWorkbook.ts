@@ -29,9 +29,9 @@ export function buildFakeWorkbook(): WorkBook {
       [
         ['Plan 2026', null, null, serial(2026, 1), null, serial(2026, 2), null, serial(2026, 3), null],
         ['czynsz', 1200, null, 1200, 'zlecenie', 1200, 'zlecenie', 1200, null],
-        ['prąd', 200, null, 180, 'x', -50.5, 'allegro x', 210, 'londyn'],
-        ['Oszczędności PekaO', 1000, null, 1000, 'zlecenie', '1 000,00', null, null, null],
-        ['Księgowa', 300, null, 300, 'x - faktura', 0, null, 300, null],
+        ['prąd', 200, null, 180, 'x', -50.5, 'allegro x', 210, 'wakacje'],
+        ['Oszczędności Lokata', 1000, null, 1000, 'zlecenie', '1 000,00', null, null, null],
+        ['Działalność biuro', 300, null, 300, 'x - faktura', 0, null, 300, null],
         ['karta', 500, null, 450, null, null, null, 500, null],
         [],
         ['Koszty bez oszczędzania', null, null, 1830, null, 1149.5, null, null, null],
@@ -66,7 +66,7 @@ export function buildFakeWorkbook(): WorkBook {
       [
       [null, null, null, serial(2021, 3), null, serial(2021, 2), null, serial(2021, 1), null],
       ['Czynsz ', 1000, null, 1030, 'x', 1020, 'x', 1010, 'x'],
-      ['nadpłata dom', 2000, null, 2000, null, 2000, null, 2000, null],
+      ['nadpłata dom letni', 2000, null, 2000, null, 2000, null, 2000, null],
       [],
       ['Koszty', null, null, 3030, null, 3020, null, 3010, null],
       ['pensja', 7000, null, 7000, null, 7000, null, '7 000,00', null],

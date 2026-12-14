@@ -1,10 +1,10 @@
-import { groupOf } from './monthView'
+import { sectionKeyOf } from './groups'
 import type { Category } from './types'
 
 const byOrder = (a: Category, b: Category) => a.order - b.order || a.name.localeCompare(b.name, 'pl')
 
 /**
- * Przesuwa kategorię o jedno miejsce w górę (-1) lub w dół (+1) w obrębie jej grupy
+ * Przesuwa kategorię o jedno miejsce w górę (-1) lub w dół (+1) w obrębie jej sekcji (przychody, grupa wydatków, salda)
  * (i tej samej listy: aktywne / zarchiwizowane). Zwraca tylko kategorie ze zmienioną kolejnością.
  * Gdy wartości `order` się powtarzają (np. po imporcie), najpierw numeruje wszystkie od nowa.
  */
@@ -15,7 +15,7 @@ export function moveCategory(categories: readonly Category[], id: string, direct
 
   const target = all.find((c) => c.id === id)
   if (!target) return []
-  const peers = all.filter((c) => groupOf(c) === groupOf(target) && c.archived === target.archived)
+  const peers = all.filter((c) => sectionKeyOf(c) === sectionKeyOf(target) && c.archived === target.archived)
   const other = peers[peers.indexOf(target) + direction]
   if (!other) return []
 

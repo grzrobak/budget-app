@@ -4,12 +4,12 @@ import type { Category, Entry, MonthBudget } from './types'
 
 // Zmyślony zestaw danych. Kwoty w groszach.
 const categories: Category[] = [
-  { id: 'czynsz', name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
-  { id: 'prad', name: 'prąd', kind: 'expense', group: 'regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
-  { id: 'internet', name: 'internet', kind: 'expense', group: 'regular', defaultAmount: 8000, order: 3, archived: false, updatedAt: 0 },
-  { id: 'kino', name: 'kino', kind: 'expense', group: 'regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
-  { id: 'oszcz', name: 'oszczędności', kind: 'expense', group: 'savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
-  { id: 'ksiegowa', name: 'księgowa', kind: 'expense', group: 'business', defaultAmount: 30000, order: 6, archived: false, updatedAt: 0 },
+  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
+  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
+  { id: 'internet', name: 'internet', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 8000, order: 3, archived: false, updatedAt: 0 },
+  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
+  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
+  { id: 'biuro', name: 'działalność biuro', kind: 'expense', accounting: 'business', groupId: 'g-business', defaultAmount: 30000, order: 6, archived: false, updatedAt: 0 },
   { id: 'pensjaA', name: 'pensja A', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 7, archived: false, updatedAt: 0 },
   { id: 'pensjaB', name: 'pensja B', kind: 'income', includeInBalance: true, defaultAmount: 400000, order: 8, archived: false, updatedAt: 0 },
   { id: '800plus', name: '800+', kind: 'income', includeInBalance: false, defaultAmount: 80000, order: 9, archived: false, updatedAt: 0 },
@@ -33,7 +33,7 @@ const march: Entry[] = [
   entry('internet', 3, 8000), //                           80,00 niezapłacone
   entry('kino', 3, 0), //                                   0,00 pusta komórka
   entry('oszcz', 3, 100000, true, 'standing_order'), //  1 000,00 oszczędności
-  entry('ksiegowa', 3, 30000, true, 'manual'), //          300,00 działalność
+  entry('biuro', 3, 30000, true, 'manual'), //          300,00 działalność
   entry('pensjaA', 3, 800000), //                        8 000,00 wliczana
   entry('pensjaB', 3, 400000), //                        4 000,00 wliczana
   entry('800plus', 3, 80000), //                           800,00 NIE wliczana
@@ -164,7 +164,7 @@ describe('yearSummary', () => {
 })
 
 describe('paidProgress', () => {
-  // Zapłacone: czynsz 1 200, prąd −150, oszczędności 1 000, księgowa 300 → 4 pozycje, 2 350,00
+  // Zapłacone: czynsz 1 200, prąd −150, oszczędności 1 000, działalność biuro 300 → 4 pozycje, 2 350,00
   // Niezapłacone: internet 80 → 1 pozycja (pusta komórka „kino” i przychody/trackery pominięte)
   it('liczy zapłacone i niezapłacone wydatki w miesiącu', () => {
     expect(paidProgress(march, categories)).toEqual({

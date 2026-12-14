@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { repository, toCategoryInput } from '../../data'
 import { formatPLN, parsePLN, toInputValue } from '../../domain/money'
-import { GROUP_LABELS, GROUP_ORDER, groupOf, pluralPl } from '../../domain/monthView'
+import { groupIntoSections } from '../../domain/groups'
+import { pluralPl } from '../../domain/monthView'
 import { changedDefaults, newYearRows, planNewYear, type NewYearRow } from '../../domain/newYear'
-import type { Entry, MonthBudget, PaymentMethod } from '../../domain/types'
+import type { Entry, Group, MonthBudget, PaymentMethod } from '../../domain/types'
 
 interface Props {
   /** Rok, z którego bierzemy budżet grudnia; plan powstaje na rok następny. */
@@ -14,6 +15,7 @@ interface Props {
 
 interface Loaded {
   rows: NewYearRow[]
+  groups: Group[]
   decemberBudget: number | null
   existingEntries: Entry[]
   existingBudgets: MonthBudget[]
@@ -31,7 +33,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const categories = await repository.listCategories()
+      const [categories, groups] = await Promise.all([repository.listCategories(), repository.listGroups()])
       const active = categories.filter((c) => !c.archived && c.kind !== 'tracker')
       const last = await Promise.all(active.map((c) => repository.lastEntryBefore(c.id, targetYear, 1)))
       const methods = new Map<string, PaymentMethod | null>(active.map((c, i) => [c.id, last[i]?.method ?? null]))
@@ -44,6 +46,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
       const initial = newYearRows(categories, methods)
       setLoaded({
         rows: initial,
+        groups,
         decemberBudget: sourceBudgets.find((b) => b.month === 12)?.amount ?? null,
         existingEntries,
         existingBudgets,
@@ -92,9 +95,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
   if (!loaded) return <p>Wczytywanie…</p>
 
   const selected = rows.filter((r) => r.include).length
-  const groups = GROUP_ORDER.map((id) => ({ id, rows: rows.filter((r) => groupOf(r.category) === id) })).filter(
-    (g) => g.rows.length > 0,
-  )
+  const groups = groupIntoSections(rows, (r) => r.category, loaded.groups)
 
   return (
     <section className="new-year">
@@ -109,8 +110,8 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
 
       {groups.map((g) => (
         <fieldset key={g.id} className="new-year-group">
-          <legend>{GROUP_LABELS[g.id]}</legend>
-          {g.rows.map((r) => {
+          <legend>{g.label}</legend>
+          {g.items.map((r) => {
             const text = texts[r.category.id] ?? ''
             const bad = r.include && parsePLN(text) === null && text.trim() !== ''
             return (

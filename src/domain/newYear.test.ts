@@ -7,9 +7,9 @@ const cat = (id: string, over: Partial<Category> & Pick<Category, 'kind'>): Cate
   ({ id, name: id, defaultAmount: 0, order: 0, archived: false, updatedAt: 0, ...over }) as Category
 
 const categories: Category[] = [
-  cat('czynsz', { kind: 'expense', group: 'regular', defaultAmount: 120000, order: 2 }),
+  cat('czynsz', { kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 2 }),
   cat('pensja', { kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 1 }),
-  cat('stare', { kind: 'expense', group: 'regular', defaultAmount: 5000, order: 3, archived: true }),
+  cat('stare', { kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 5000, order: 3, archived: true }),
   cat('hipoteka', { kind: 'tracker', defaultAmount: 0, order: 4 }),
 ]
 

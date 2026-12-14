@@ -4,7 +4,7 @@ import type { Category } from './types'
 
 // Zmyślone dane.
 const cat = (id: string, order: number, over: Partial<Category> = {}): Category =>
-  ({ id, name: id, kind: 'expense', group: 'regular', defaultAmount: 0, order, archived: false, updatedAt: 0, ...over }) as Category
+  ({ id, name: id, kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order, archived: false, updatedAt: 0, ...over }) as Category
 
 describe('moveCategory', () => {
   const cats = [cat('a', 1), cat('pensja', 2, { kind: 'income', includeInBalance: true } as Partial<Category>), cat('b', 3), cat('c', 5)]

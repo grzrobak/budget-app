@@ -4,7 +4,7 @@ import { categoryNameError, nameKey } from './names'
 // Zmyślone dane.
 describe('nameKey', () => {
   it('bez wielkości liter i nadmiarowych spacji', () => {
-    expect(nameKey('  Oszczędności   PekaO ')).toBe('oszczędności pekao')
+    expect(nameKey('  Oszczędności   Lokata ')).toBe('oszczędności lokata')
   })
 })
 

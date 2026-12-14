@@ -1,6 +1,6 @@
+import { groupIntoSections, type SectionInfo } from './groups'
 import type { Grosze } from './money'
-import { GROUP_LABELS, GROUP_ORDER, groupOf, type GroupId } from './monthView'
-import type { Category, Entry } from './types'
+import type { Category, Entry, Group } from './types'
 
 export interface YearGridRow {
   category: Category
@@ -10,17 +10,23 @@ export interface YearGridRow {
   total: Grosze | null
 }
 
-export interface YearGridSection {
-  id: GroupId
-  label: string
+export interface YearGridSection extends SectionInfo {
   rows: YearGridRow[]
+  /** Sumy sekcji w miesiącach i za rok; `null` dla sald. */
+  monthTotals: Grosze[] | null
+  total: Grosze | null
 }
 
 /**
- * Tabela roku jak w arkuszu: kategorie w grupach (przychody, wydatki zwykłe, oszczędności, działalność, salda),
- * 12 miesięcy i suma roczna. Pokazujemy kategorie niezarchiwizowane oraz zarchiwizowane, które mają wpisy w tym roku.
+ * Tabela roku jak w arkuszu: Przychody, wydatki wg grup prezentacji, Salda; 12 miesięcy i suma roczna,
+ * z sumą każdej sekcji. Pokazujemy kategorie niezarchiwizowane oraz zarchiwizowane, które mają wpisy w tym roku.
  */
-export function yearGrid(categories: readonly Category[], entries: readonly Entry[], year: number): YearGridSection[] {
+export function yearGrid(
+  categories: readonly Category[],
+  groups: readonly Group[],
+  entries: readonly Entry[],
+  year: number,
+): YearGridSection[] {
   const byCategory = new Map<string, (Entry | undefined)[]>()
   for (const e of entries) {
     if (e.year !== year) continue
@@ -29,17 +35,18 @@ export function yearGrid(categories: readonly Category[], entries: readonly Entr
     byCategory.set(e.categoryId, cells)
   }
 
-  const sections = new Map<GroupId, YearGridRow[]>()
+  const rows: YearGridRow[] = []
   for (const category of [...categories].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pl'))) {
     const cells = byCategory.get(category.id)
     if (category.archived && !cells) continue
     const filled = cells ?? Array.from({ length: 12 }, () => undefined)
     const total = category.kind === 'tracker' ? null : filled.reduce((sum, e) => sum + (e?.amount ?? 0), 0)
-    const id = groupOf(category)
-    const rows = sections.get(id) ?? []
     rows.push({ category, cells: filled, total })
-    sections.set(id, rows)
   }
 
-  return GROUP_ORDER.filter((id) => sections.has(id)).map((id) => ({ id, label: GROUP_LABELS[id], rows: sections.get(id)! }))
+  return groupIntoSections(rows, (r) => r.category, groups).map(({ items, ...section }) => {
+    if (section.kind === 'tracker') return { ...section, rows: items, monthTotals: null, total: null }
+    const monthTotals = Array.from({ length: 12 }, (_, m) => items.reduce((sum, r) => sum + (r.cells[m]?.amount ?? 0), 0))
+    return { ...section, rows: items, monthTotals, total: monthTotals.reduce((a, b) => a + b, 0) }
+  })
 }

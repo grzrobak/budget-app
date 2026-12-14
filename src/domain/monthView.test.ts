@@ -10,16 +10,23 @@ import {
   trackerRows,
   undoableEntries,
 } from './monthView'
-import type { Category, Entry } from './types'
+import type { Category, Entry, Group } from './types'
 
 // Zmyślone dane.
+
+const groups: Group[] = [
+  // Celowo inna kolejność niż rozliczenie – sekcje idą wg grup, nie rozliczenia.
+  { id: 'g-savings', name: 'Oszczędności', order: 1, color: '#1f6f50', updatedAt: 0 },
+  { id: 'g-regular', name: 'Dom i media', order: 2, color: '#2f6fb0', updatedAt: 0 },
+  { id: 'g-business', name: 'Działalność', order: 3, color: '#455a64', updatedAt: 0 },
+]
 const categories: Category[] = [
   { id: 'pensja', name: 'pensja', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 10, archived: false, updatedAt: 0 },
-  { id: 'czynsz', name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
-  { id: 'prad', name: 'prąd', kind: 'expense', group: 'regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
-  { id: 'gaz', name: 'gaz', kind: 'expense', group: 'regular', defaultAmount: 10000, order: 3, archived: false, updatedAt: 0 },
-  { id: 'kino', name: 'kino', kind: 'expense', group: 'regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
-  { id: 'oszcz', name: 'oszczędności', kind: 'expense', group: 'savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
+  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
+  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
+  { id: 'gaz', name: 'gaz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 10000, order: 3, archived: false, updatedAt: 0 },
+  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
+  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
   { id: 'hipoteka', name: 'hipoteka', kind: 'tracker', defaultAmount: 0, order: 6, archived: false, updatedAt: 0 },
 ]
 
@@ -45,18 +52,28 @@ describe('monthSections', () => {
     e('oszcz', true),
     e('czynsz', false, 11), // inny miesiąc
   ]
-  const sections = monthSections(entries, categories, 2026, 12)
+  const sections = monthSections(entries, categories, groups, 2026, 12)
 
-  it('grupuje w stałej kolejności, pomija trackery i puste sekcje', () => {
-    expect(sections.map((s) => [s.id, s.label])).toEqual([
-      ['income', 'Przychody'],
-      ['regular', 'Wydatki zwykłe'],
-      ['savings', 'Oszczędności'],
+  it('przychody, potem grupy wydatków wg kolejności grup; bez trackerów i pustych sekcji', () => {
+    expect(sections.map((s) => [s.id, s.label, s.color])).toEqual([
+      ['income', 'Przychody', null],
+      ['g-savings', 'Oszczędności', '#1f6f50'],
+      ['g-regular', 'Dom i media', '#2f6fb0'],
     ])
   })
 
   it('w sekcji najpierw niezapłacone, potem po kolejności kategorii', () => {
-    expect(sections[1]!.rows.map((r) => r.category.id)).toEqual(['prad', 'czynsz', 'gaz'])
+    expect(sections[2]!.rows.map((r) => r.category.id)).toEqual(['prad', 'czynsz', 'gaz'])
+  })
+
+  it('suma każdej sekcji (planowane i zapłacone)', () => {
+    expect(sections.map((s) => s.total)).toEqual([100, 100, 300])
+  })
+
+  it('wydatek z nieistniejącą grupą trafia do „Bez grupy”', () => {
+    const lost: Category = { ...categories[1]!, id: 'zgubiona', groupId: 'usunieta' } as Category
+    const s = monthSections([e('zgubiona', false)], [lost], groups, 2026, 12)
+    expect(s.map((x) => x.label)).toEqual(['Bez grupy'])
   })
 
   it('uwzględnia tylko wybrany miesiąc', () => {

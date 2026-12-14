@@ -1,19 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, Entry } from './types'
+import type { Category, Entry, Group } from './types'
 import { yearGrid } from './yearGrid'
 
 // Zmyślone dane.
+
+const groups: Group[] = [
+  // Celowo inna kolejność niż rozliczenie – sekcje idą wg grup, nie rozliczenia.
+  { id: 'g-savings', name: 'Oszczędności', order: 1, color: '#1f6f50', updatedAt: 0 },
+  { id: 'g-regular', name: 'Dom i media', order: 2, color: '#2f6fb0', updatedAt: 0 },
+  { id: 'g-business', name: 'Działalność', order: 3, color: '#455a64', updatedAt: 0 },
+]
 const cat = (id: string, over: Partial<Category> & Pick<Category, 'kind'>): Category =>
   ({ id, name: id, defaultAmount: 0, order: 0, archived: false, updatedAt: 0, ...over }) as Category
 
 const categories: Category[] = [
   cat('hipoteka', { kind: 'tracker', order: 1 }),
-  cat('czynsz', { kind: 'expense', group: 'regular', order: 3 }),
-  cat('prad', { kind: 'expense', group: 'regular', order: 2 }),
-  cat('ksiegowa', { kind: 'expense', group: 'business', order: 4 }),
+  cat('czynsz', { kind: 'expense', accounting: 'regular', groupId: 'g-regular', order: 3 }),
+  cat('prad', { kind: 'expense', accounting: 'regular', groupId: 'g-regular', order: 2 }),
+  cat('biuro', { kind: 'expense', accounting: 'business', groupId: 'g-business', order: 4 }),
   cat('pensja', { kind: 'income', includeInBalance: true, order: 9 }),
-  cat('stare', { kind: 'expense', group: 'regular', order: 5, archived: true }),
-  cat('stare-z-wpisem', { kind: 'expense', group: 'savings', order: 6, archived: true }),
+  cat('stare', { kind: 'expense', accounting: 'regular', groupId: 'g-regular', order: 5, archived: true }),
+  cat('stare-z-wpisem', { kind: 'expense', accounting: 'savings', groupId: 'g-savings', order: 6, archived: true }),
 ]
 
 const e = (categoryId: string, month: number, amount: number, year = 2026): Entry => ({
@@ -40,23 +47,36 @@ const entries = [
   e('czynsz', 1, 999999, 2025), // inny rok
 ]
 
-const grid = yearGrid(categories, entries, 2026)
+const grid = yearGrid(categories, groups, entries, 2026)
 const row = (id: string) => grid.flatMap((s) => s.rows).find((r) => r.category.id === id)!
 
 describe('yearGrid', () => {
-  it('grupuje w kolejności arkusza, salda na końcu', () => {
+  it('przychody, grupy wydatków wg kolejności grup, salda na końcu', () => {
     expect(grid.map((s) => [s.id, s.label])).toEqual([
       ['income', 'Przychody'],
-      ['regular', 'Wydatki zwykłe'],
-      ['savings', 'Oszczędności'],
-      ['business', 'Działalność'],
+      ['g-savings', 'Oszczędności'],
+      ['g-regular', 'Dom i media'],
+      ['g-business', 'Działalność'],
       ['tracker', 'Salda'],
     ])
   })
 
+  it('sumy grup w miesiącach i za rok; salda bez sumy', () => {
+    const dom = grid.find((s) => s.id === 'g-regular')!
+    expect(dom.monthTotals).toEqual([120000, -5000, 20000, 0, 0, 0, 0, 0, 0, 0, 0, 125000])
+    expect(dom.total).toBe(260000)
+    expect(grid.find((s) => s.id === 'g-savings')!.total).toBe(1000)
+    expect(grid.find((s) => s.id === 'income')!.total).toBe(800000)
+    const salda = grid.find((s) => s.id === 'tracker')!
+    expect([salda.monthTotals, salda.total]).toEqual([null, null])
+    // Suma sum grup wydatków = suma wydatków (sumy grup nie gubią ani nie dublują wpisów).
+    const expenses = grid.filter((s) => s.kind === 'expense').reduce((sum, s) => sum + s.total!, 0)
+    expect(expenses).toBe(120000 + 125000 - 5000 + 20000 + 1000)
+  })
+
   it('w grupie kolejność kategorii; kategorie bez wpisów też są (poza zarchiwizowanymi)', () => {
-    expect(grid[1]!.rows.map((r) => r.category.id)).toEqual(['prad', 'czynsz'])
-    expect(row('ksiegowa').cells.every((c) => c === undefined)).toBe(true)
+    expect(grid[2]!.rows.map((r) => r.category.id)).toEqual(['prad', 'czynsz'])
+    expect(row('biuro').cells.every((c) => c === undefined)).toBe(true)
     expect(grid.flatMap((s) => s.rows).some((r) => r.category.id === 'stare')).toBe(false)
     expect(row('stare-z-wpisem').cells[5]?.amount).toBe(1000)
   })
@@ -70,7 +90,7 @@ describe('yearGrid', () => {
   it('suma roczna (ze zwrotami); dla sald brak sumy', () => {
     expect(row('czynsz').total).toBe(245000)
     expect(row('prad').total).toBe(15000)
-    expect(row('ksiegowa').total).toBe(0)
+    expect(row('biuro').total).toBe(0)
     expect(row('hipoteka').total).toBeNull()
   })
 })

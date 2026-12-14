@@ -1,4 +1,5 @@
-import type { Category, Entry, MonthBudget } from '../domain/types'
+import { createDefaultGroups, migrateCategory, type LegacyCategory } from '../domain/groups'
+import type { Category, Entry, Group, MonthBudget } from '../domain/types'
 import type { BackupData } from './repository'
 
 export class BackupError extends Error {}
@@ -13,15 +14,28 @@ function check(ok: boolean, what: string, i: number) {
   if (!ok) throw new BackupError(`Niepoprawny plik kopii: ${what} (rekord ${i + 1}).`)
 }
 
-function checkCategory(c: unknown, i: number): Category {
+const ACCOUNTING = ['regular', 'savings', 'business']
+
+function checkGroup(g: unknown, i: number): Group {
+  check(isObj(g), 'grupa nie jest obiektem', i)
+  const x = g as Record<string, unknown>
+  check(isStr(x.id) && isStr(x.name) && typeof x.order === 'number' && typeof x.updatedAt === 'number', 'pola grupy', i)
+  check(isStr(x.color) && /^#[0-9a-fA-F]{6}$/.test(x.color), 'kolor grupy', i)
+  return x as unknown as Group
+}
+
+/** Kategoria w formacie wersji kopii: v1 – wydatek z `group`, v2 – z `accounting` i `groupId`. */
+function checkCategory(c: unknown, i: number, version: 1 | 2): LegacyCategory | Category {
   check(isObj(c), 'kategoria nie jest obiektem', i)
   const x = c as Record<string, unknown>
   check(isStr(x.id) && isStr(x.name) && isInt(x.defaultAmount) && typeof x.order === 'number', 'pola kategorii', i)
   check(isBool(x.archived) && typeof x.updatedAt === 'number', 'pola kategorii', i)
-  if (x.kind === 'expense') check(['regular', 'savings', 'business'].includes(x.group as string), 'grupa wydatku', i)
-  else if (x.kind === 'income') check(isBool(x.includeInBalance), 'includeInBalance przychodu', i)
+  if (x.kind === 'expense') {
+    if (version === 1) check(ACCOUNTING.includes(x.group as string), 'grupa wydatku', i)
+    else check(ACCOUNTING.includes(x.accounting as string) && isStr(x.groupId), 'rozliczenie i grupa wydatku', i)
+  } else if (x.kind === 'income') check(isBool(x.includeInBalance), 'includeInBalance przychodu', i)
   else check(x.kind === 'tracker', 'rodzaj kategorii', i)
-  return x as unknown as Category
+  return x as unknown as LegacyCategory | Category
 }
 
 function checkEntry(e: unknown, i: number): Entry {
@@ -41,14 +55,28 @@ function checkBudget(b: unknown, i: number): MonthBudget {
   return x as unknown as MonthBudget
 }
 
-/** Sprawdza plik kopii zapasowej (wynik `JSON.parse`) i zwraca dane albo rzuca `BackupError`. */
-export function parseBackup(json: unknown): BackupData {
+/**
+ * Sprawdza plik kopii zapasowej (wynik `JSON.parse`) i zwraca dane w bieżącym formacie albo rzuca `BackupError`.
+ * Kopia v1 (sprzed grup prezentacji) dostaje domyślne grupy i kategorie wg mapowania – jak migracja bazy.
+ */
+export function parseBackup(json: unknown, newId: () => string = () => crypto.randomUUID()): BackupData {
   if (!isObj(json) || json.format !== 'budget-app-backup') throw new BackupError('To nie jest plik kopii zapasowej tej aplikacji.')
-  if (json.version !== 1) throw new BackupError(`Nieobsługiwana wersja kopii: ${String(json.version)}.`)
-  if (!Array.isArray(json.categories) || !Array.isArray(json.entries) || !Array.isArray(json.monthBudgets)) {
+  const version = json.version
+  if (version !== 1 && version !== 2) throw new BackupError(`Nieobsługiwana wersja kopii: ${String(version)}.`)
+  if (
+    !Array.isArray(json.categories) ||
+    !Array.isArray(json.entries) ||
+    !Array.isArray(json.monthBudgets) ||
+    (version === 2 && !Array.isArray(json.groups))
+  ) {
     throw new BackupError('Niepoprawny plik kopii: brak list danych.')
   }
-  const categories = json.categories.map(checkCategory)
+  const groups = version === 2 ? (json.groups as unknown[]).map(checkGroup) : createDefaultGroups(newId, Date.now())
+  const groupIds = new Set(groups.map((g) => g.id))
+  if (groupIds.size !== groups.length) throw new BackupError('Niepoprawny plik kopii: powtórzone id grupy.')
+  const categories = json.categories.map((c, i) => migrateCategory(checkCategory(c, i, version), groups))
+  const orphan = categories.find((c) => c.kind === 'expense' && !groupIds.has(c.groupId))
+  if (orphan) throw new BackupError(`Niepoprawny plik kopii: kategoria „${orphan.name}” wskazuje nieistniejącą grupę.`)
   const entries = json.entries.map(checkEntry)
   const monthBudgets = json.monthBudgets.map(checkBudget)
 
@@ -70,8 +98,9 @@ export function parseBackup(json: unknown): BackupData {
 
   return {
     format: 'budget-app-backup',
-    version: 1,
+    version: 2,
     exportedAt: isStr(json.exportedAt) ? json.exportedAt : '',
+    groups,
     categories,
     entries,
     monthBudgets,

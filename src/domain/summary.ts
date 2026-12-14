@@ -58,8 +58,8 @@ export function monthSummary(
     if (!category) continue
     if (category.kind === 'expense') {
       koszty += entry.amount
-      if (category.group === 'regular') kosztyBezOszczedzania += entry.amount
-      if (category.group === 'business') dzialalnosc += entry.amount
+      if (category.accounting === 'regular') kosztyBezOszczedzania += entry.amount
+      if (category.accounting === 'business') dzialalnosc += entry.amount
     } else if (category.kind === 'income') {
       if (incomeIncluded(entry, category)) przychodyWliczane += entry.amount
     }

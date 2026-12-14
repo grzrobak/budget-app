@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { BudgetDatabase } from '../../data/dexie/db'
 import { DexieBudgetRepository } from '../../data/dexie/DexieBudgetRepository'
 import { applyImport } from './apply'
-import { guessGroup, parseAmountCell, parseStatus } from './cells'
+import { guessAccounting, parseAmountCell, parseStatus } from './cells'
 import { parseWorkbook, type ParsedRow, type ParsedSheet } from './parseWorkbook'
 import { buildImportPlan, findConflicts, type ImportPlan } from './plan'
 import { compareWithSheet } from './validate'
@@ -41,26 +41,27 @@ describe('parseStatus', () => {
     ['allegro x', { paid: true, method: 'manual', note: 'allegro' }],
     ['x - karta graficzna', { paid: true, method: 'manual', note: 'karta graficzna' }],
     ['prezent x, zwrot', { paid: true, method: 'manual', note: 'prezent, zwrot' }],
-    ['londyn', { paid: false, method: null, note: 'londyn' }],
+    ['wakacje', { paid: false, method: null, note: 'wakacje' }],
     ['xbox', { paid: false, method: null, note: 'xbox' }],
     ['taxi', { paid: false, method: null, note: 'taxi' }],
-    ['ubezpieczenie domu', { paid: false, method: null, note: 'ubezpieczenie domu' }],
+    ['przegląd auta', { paid: false, method: null, note: 'przegląd auta' }],
     [null, { paid: false, method: null, note: '' }],
   ])('„%s”', (input, expected) => {
     expect(parseStatus(input)).toEqual(expected)
   })
 })
 
-describe('guessGroup', () => {
-  it('przypisuje grupę po początku nazwy', () => {
-    expect(guessGroup('nadpłata dom')).toBe('savings')
-    expect(guessGroup('Oszczędności PekaO')).toBe('savings')
-    expect(guessGroup('konsolidacja nadpłata')).toBe('savings')
-    expect(guessGroup('na pekao')).toBe('savings')
-    expect(guessGroup(' Księgowa')).toBe('business')
-    expect(guessGroup('działalność koszty')).toBe('business')
-    expect(guessGroup('czynsz')).toBe('regular')
-    expect(guessGroup('konsolidacja')).toBe('regular')
+describe('guessAccounting', () => {
+  it('przypisuje rozliczenie po początku nazwy', () => {
+    expect(guessAccounting('nadpłata dom letni')).toBe('savings')
+    expect(guessAccounting('Oszczędności Lokata')).toBe('savings')
+    expect(guessAccounting('konsolidacja nadpłata')).toBe('savings')
+    expect(guessAccounting('na pekao')).toBe('savings')
+    expect(guessAccounting(' Działalność biuro')).toBe('business')
+    expect(guessAccounting('działalność usługi')).toBe('business')
+    expect(guessAccounting('czynsz')).toBe('regular')
+    expect(guessAccounting('konsolidacja')).toBe('regular')
+    expect(guessAccounting('nadpłata konsolidacji')).toBe('savings')
   })
 })
 
@@ -93,8 +94,8 @@ describe('parseWorkbook', () => {
     expect(kinds(byName('2026'))).toEqual([
       'expense:czynsz',
       'expense:prąd',
-      'expense:Oszczędności PekaO',
-      'expense:Księgowa',
+      'expense:Oszczędności Lokata',
+      'expense:Działalność biuro',
       'expense:karta',
       'income:pensja',
       'income:800+',
@@ -102,19 +103,19 @@ describe('parseWorkbook', () => {
       'tracker:karta',
     ])
     // Brak „Dochód” → przychody do „Zostaje”; brak „nadwyżka” → trackery poniżej „budżet”.
-    expect(kinds(byName('Nowy 2021'))).toEqual(['expense:Czynsz', 'expense:nadpłata dom', 'income:pensja', 'tracker:PPK'])
+    expect(kinds(byName('Nowy 2021'))).toEqual(['expense:Czynsz', 'expense:nadpłata dom letni', 'income:pensja', 'tracker:PPK'])
   })
 
   it('parsuje kwoty tekstowe w polskim formacie', () => {
-    expect(cell(row(byName('2026'), 'expense', 'Oszczędności PekaO'), 2026, 2)?.amount).toBe(100000)
+    expect(cell(row(byName('2026'), 'expense', 'Oszczędności Lokata'), 2026, 2)?.amount).toBe(100000)
     expect(cell(row(byName('Nowy 2021'), 'income', 'pensja'), 2021, 1)?.amount).toBe(700000)
   })
 
   it('pusta komórka to brak wpisu, zero to zero', () => {
     const s = byName('2026')
-    expect(cell(row(s, 'expense', 'Oszczędności PekaO'), 2026, 3)).toBeUndefined()
+    expect(cell(row(s, 'expense', 'Oszczędności Lokata'), 2026, 3)).toBeUndefined()
     expect(cell(row(s, 'expense', 'karta'), 2026, 2)).toBeUndefined()
-    expect(cell(row(s, 'expense', 'Księgowa'), 2026, 2)).toMatchObject({ amount: 0, paid: false })
+    expect(cell(row(s, 'expense', 'Działalność biuro'), 2026, 2)).toMatchObject({ amount: 0, paid: false })
   })
 
   it('statusy i notatki', () => {
@@ -129,8 +130,8 @@ describe('parseWorkbook', () => {
       note: 'allegro',
       includeInBalance: null,
     })
-    expect(cell(row(s, 'expense', 'prąd'), 2026, 3)).toMatchObject({ paid: false, method: null, note: 'londyn' })
-    expect(cell(row(s, 'expense', 'Księgowa'), 2026, 1)).toMatchObject({ paid: true, method: 'manual', note: 'faktura' })
+    expect(cell(row(s, 'expense', 'prąd'), 2026, 3)).toMatchObject({ paid: false, method: null, note: 'wakacje' })
+    expect(cell(row(s, 'expense', 'Działalność biuro'), 2026, 1)).toMatchObject({ paid: true, method: 'manual', note: 'faktura' })
   })
 
   it('miesiące przed bieżącym z kwotą są zapłacone (poza trackerami)', () => {
@@ -214,13 +215,17 @@ describe('buildImportPlan', () => {
     expect(draft('tracker:karta')?.kind).toBe('tracker')
   })
 
-  it('zgaduje grupy i domyślnie wlicza przychody do bilansu', () => {
-    expect(draft('expense:oszczędności pekao')?.group).toBe('savings')
-    expect(draft('expense:nadpłata dom')?.group).toBe('savings')
-    expect(draft('expense:księgowa')?.group).toBe('business')
-    expect(draft('expense:prąd')?.group).toBe('regular')
-    expect(draft('income:800+')).toMatchObject({ group: null, includeInBalance: true })
-    expect(draft('tracker:ppk')).toMatchObject({ group: null, includeInBalance: null })
+  it('zgaduje rozliczenie i grupę (mapowanie bez wielkości liter, nieznane → „Inne”); przychody wliczane', () => {
+    const view = (key: string) => [draft(key)?.accounting, draft(key)?.groupName]
+    expect(view('expense:oszczędności lokata')).toEqual(['savings', 'Oszczędności'])
+    expect(view('expense:nadpłata dom letni')).toEqual(['savings', 'Kredyt'])
+    expect(view('expense:działalność biuro')).toEqual(['business', 'Działalność'])
+    expect(view('expense:prąd')).toEqual(['regular', 'Dom i media'])
+    expect(view('expense:karta')).toEqual(['regular', 'Wydatki bieżące'])
+    expect(view('expense:czynsz')).toEqual(['regular', 'Inne'])
+    expect(draft('expense:prąd')?.groupId).toBeNull()
+    expect(draft('income:800+')).toMatchObject({ accounting: null, groupName: null, includeInBalance: true })
+    expect(draft('tracker:ppk')).toMatchObject({ accounting: null, groupName: null, includeInBalance: null })
   })
 
   it('wykrywa konflikt miesięcy między arkuszami', () => {
@@ -258,7 +263,7 @@ describe('buildImportPlan', () => {
     expect(new Set(only2021.entries.map((e) => e.year))).toEqual(new Set([2021]))
     expect(only2021.categories.map((c) => c.key)).toEqual([
       'expense:czynsz',
-      'expense:nadpłata dom',
+      'expense:nadpłata dom letni',
       'income:pensja',
       'tracker:ppk',
     ])
@@ -353,8 +358,10 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
     let clock = 1000
     const repo = new DexieBudgetRepository(db, { now: () => clock++ })
     // Istniejące dane użytkownika (zmyślone).
-    const czynsz = await repo.saveCategory({ name: 'Czynsz', kind: 'expense', group: 'savings', defaultAmount: 99900, order: 50, archived: false })
-    const parking = await repo.saveCategory({ name: 'parking', kind: 'expense', group: 'regular', defaultAmount: 5000, order: 51, archived: false })
+    const groups = await repo.listGroups() // domyślne grupy nowej bazy
+    const groupId = (name: string) => groups.find((g) => g.name === name)!.id
+    const czynsz = await repo.saveCategory({ name: 'Czynsz', kind: 'expense', accounting: 'savings', groupId: groupId('Kredyt'), defaultAmount: 99900, order: 50, archived: false })
+    const parking = await repo.saveCategory({ name: 'parking', kind: 'expense', accounting: 'regular', groupId: groupId('Samochód'), defaultAmount: 5000, order: 51, archived: false })
     const e = (categoryId: string, year: number, month: number, amount: number) =>
       ({ categoryId, year, month, amount, paid: false, method: null, note: 'ręcznie' }) as const
     await repo.upsertEntries([
@@ -365,7 +372,7 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
     ])
     await repo.setMonthBudget(2026, 2, 1) // importowany → zastąpiony
     await repo.setMonthBudget(2026, 12, 4500) // nieimportowany → zostaje
-    return { db, repo, czynsz, parking }
+    return { db, repo, czynsz, parking, groupId }
   }
 
   it('liczy dane do usunięcia tylko w importowanych miesiącach', async () => {
@@ -375,11 +382,11 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
   })
 
   it('czyści tylko importowane miesiące i nie rusza istniejących kategorii', async () => {
-    const { db, repo, czynsz, parking } = await seeded()
+    const { db, repo, czynsz, parking, groupId } = await seeded()
     const plan = buildImportPlan(parsed)
     // Zmiany w podglądzie: dotyczą tylko nowych kategorii.
-    plan.categories.find((c) => c.key === 'expense:czynsz')!.group = 'business'
-    plan.categories.find((c) => c.key === 'expense:prąd')!.group = 'business'
+    Object.assign(plan.categories.find((c) => c.key === 'expense:czynsz')!, { accounting: 'business', groupId: groupId('Rodzina') })
+    Object.assign(plan.categories.find((c) => c.key === 'expense:prąd')!, { accounting: 'business', groupId: groupId('Samochód') })
 
     const result = await applyImport(plan, repo, 'replace')
     expect(result).toMatchObject({ categoriesCreated: 10, categoriesKept: 1, categoriesUpdated: 0, deleted: { entries: 2, budgets: 1 } })
@@ -389,7 +396,10 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
     expect(categories.find((c) => c.id === czynsz.id)).toEqual(czynsz)
     expect(categories.find((c) => c.id === parking.id)).toEqual(parking)
     // Nowe – z ustawieniami z podglądu.
-    expect(categories.find((c) => c.name === 'prąd')).toMatchObject({ kind: 'expense', group: 'business' })
+    expect(categories.find((c) => c.name === 'prąd')).toMatchObject({ kind: 'expense', accounting: 'business', groupId: groupId('Samochód') })
+    // Bez zmian w podglądzie – grupa wg mapowania.
+    expect(categories.find((c) => c.name === 'nadpłata dom letni')).toMatchObject({ accounting: 'savings', groupId: groupId('Kredyt') })
+    expect(categories.find((c) => c.name === 'Działalność biuro')).toMatchObject({ accounting: 'business', groupId: groupId('Działalność') })
 
     const entries2026 = await repo.listEntries(2026)
     // Luty: tylko dane z pliku; czynsz zapisany pod istniejącą kategorią.
@@ -410,9 +420,16 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
   })
 
   it('„Dodaj do istniejących” zostawia ręczne wpisy w importowanych miesiącach', async () => {
-    const { db, repo, parking } = await seeded()
-    const result = await applyImport(buildImportPlan(parsed), repo, 'append')
+    const { db, repo, parking, czynsz, groupId } = await seeded()
+    const plan = buildImportPlan(parsed)
+    Object.assign(plan.categories.find((c) => c.key === 'expense:prąd')!, { groupId: groupId('Samochód') })
+    const result = await applyImport(plan, repo, 'append')
     expect(result.deleted).toBeNull()
+    const cats = await repo.listCategories()
+    // Istniejąca kategoria bez wyboru w podglądzie zostaje w swojej grupie (mapowanie dałoby „Inne”).
+    expect(cats.find((c) => c.id === czynsz.id)).toMatchObject({ groupId: groupId('Kredyt') })
+    // Wybór w podglądzie wygrywa.
+    expect(cats.find((c) => c.name === 'prąd')).toMatchObject({ groupId: groupId('Samochód') })
     expect((await repo.listEntries(2026)).some((x) => x.categoryId === parking.id && x.month === 2)).toBe(true)
     await db.delete()
   })

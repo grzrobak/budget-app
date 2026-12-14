@@ -1,15 +1,6 @@
-import type { Category, Entry, ExpenseCategory, IncomeCategory, Month, PaymentMethod, TrackerCategory } from './types'
-
-export type SectionId = 'income' | 'regular' | 'savings' | 'business'
-
-export const SECTION_LABELS: Record<SectionId, string> = {
-  income: 'Przychody',
-  regular: 'Wydatki zwykłe',
-  savings: 'Oszczędności',
-  business: 'Działalność',
-}
-
-const SECTION_ORDER: SectionId[] = ['income', 'regular', 'savings', 'business']
+import { groupIntoSections, sumAmounts, type SectionInfo } from './groups'
+import type { Grosze } from './money'
+import type { Category, Entry, ExpenseCategory, Group, IncomeCategory, Month, PaymentMethod, TrackerCategory } from './types'
 
 export type BudgetCategory = ExpenseCategory | IncomeCategory
 
@@ -20,60 +11,42 @@ export interface MonthRow<C extends Category = BudgetCategory> {
 
 export type TrackerRow = MonthRow<TrackerCategory>
 
-export interface MonthSection {
-  id: SectionId
-  label: string
+export interface MonthSection extends SectionInfo {
   rows: MonthRow[]
+  /** Suma kwot sekcji (planowane i zapłacone). */
+  total: Grosze
 }
-
-export function sectionOf(category: BudgetCategory): SectionId {
-  return category.kind === 'income' ? 'income' : category.group
-}
-
-/** Grupy wszystkich kategorii: sekcje listy + salda (trackery). */
-export type GroupId = SectionId | 'tracker'
-
-export const GROUP_LABELS: Record<GroupId, string> = { ...SECTION_LABELS, tracker: 'Salda' }
-
-export const GROUP_ORDER: GroupId[] = [...SECTION_ORDER, 'tracker']
-
-export const groupOf = (c: Category): GroupId => (c.kind === 'tracker' ? 'tracker' : sectionOf(c))
 
 /**
- * Wpisy miesiąca w sekcjach: Przychody, Wydatki zwykłe, Oszczędności, Działalność.
+ * Wpisy miesiąca w sekcjach: Przychody, potem wydatki wg grup prezentacji (kolejność grup).
  * W każdej sekcji najpierw niezapłacone, potem zapłacone; w obrębie – kolejność kategorii.
  * Trackery i wpisy nieznanych kategorii są pomijane. Puste sekcje nie są zwracane.
  */
 export function monthSections(
   entries: readonly Entry[],
   categories: readonly Category[],
+  groups: readonly Group[],
   year: number,
   month: Month,
 ): MonthSection[] {
   const cats = new Map(categories.map((c) => [c.id, c]))
-  const bySection = new Map<SectionId, MonthRow[]>()
-
+  const rows: MonthRow[] = []
   for (const entry of entries) {
     if (entry.year !== year || entry.month !== month) continue
     const category = cats.get(entry.categoryId)
     if (!category || category.kind === 'tracker') continue
-    const id = sectionOf(category)
-    const rows = bySection.get(id) ?? []
     rows.push({ entry, category })
-    bySection.set(id, rows)
   }
 
-  return SECTION_ORDER.filter((id) => bySection.has(id)).map((id) => ({
-    id,
-    label: SECTION_LABELS[id],
-    rows: bySection
-      .get(id)!
-      .sort(
-        (a, b) =>
-          Number(a.entry.paid) - Number(b.entry.paid) ||
-          a.category.order - b.category.order ||
-          a.category.name.localeCompare(b.category.name, 'pl'),
-      ),
+  return groupIntoSections(rows, (r) => r.category, groups).map(({ items, ...section }) => ({
+    ...section,
+    total: sumAmounts(items.map((r) => r.entry.amount)),
+    rows: items.sort(
+      (a, b) =>
+        Number(a.entry.paid) - Number(b.entry.paid) ||
+        a.category.order - b.category.order ||
+        a.category.name.localeCompare(b.category.name, 'pl'),
+    ),
   }))
 }
 

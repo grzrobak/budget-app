@@ -1,11 +1,14 @@
 import type { Grosze } from '../domain/money'
-import type { Category, DistributiveOmit, Entry, Id, Month, MonthBudget } from '../domain/types'
+import type { Category, DistributiveOmit, Entry, Group, Id, Month, MonthBudget } from '../domain/types'
 
 /** Nowa kategoria (bez id) albo zmiana istniejącej (z id). `updatedAt` ustawia repozytorium. */
 export type CategoryInput = DistributiveOmit<Category, 'id' | 'updatedAt'> & { id?: Id }
 
 /** Dane komórki (kategoria × miesiąc). Wpis jest identyfikowany przez (categoryId, year, month). */
 export type EntryInput = Omit<Entry, 'id' | 'updatedAt'>
+
+/** Nowa grupa (bez id) albo zmiana istniejącej (z id). */
+export type GroupInput = Omit<Group, 'id' | 'updatedAt'> & { id?: Id }
 
 /** Kategoria → dane do zapisu (bez `updatedAt`, które ustawia repozytorium). */
 export const toCategoryInput = ({ updatedAt: _u, ...rest }: Category): CategoryInput => rest
@@ -27,9 +30,11 @@ export interface MonthsDataCount {
 /** Pełna kopia danych (kopia zapasowa JSON). */
 export interface BackupData {
   format: 'budget-app-backup'
-  version: 1
+  /** v2: grupy prezentacji (`groups`, `ExpenseCategory.groupId/accounting`). Kopie v1 są konwertowane przy wczytaniu. */
+  version: 2
   /** ISO 8601 */
   exportedAt: string
+  groups: Group[]
   categories: Category[]
   entries: Entry[]
   monthBudgets: MonthBudget[]
@@ -47,6 +52,15 @@ export interface BudgetRepository {
   listCategories(): Promise<Category[]>
   /** Tworzy kategorię (bez id) albo zastępuje istniejącą (z id). */
   saveCategory(input: CategoryInput): Promise<Category>
+  /** Grupy prezentacji wydatków, posortowane po `order`. */
+  listGroups(): Promise<Group[]>
+  /** Tworzy grupę (bez id) albo zastępuje istniejącą (z id). */
+  saveGroup(input: GroupInput): Promise<Group>
+  /**
+   * Usuwa grupę, przenosząc jej kategorie (także zarchiwizowane) do `moveToGroupId` – w jednej transakcji.
+   * Zwraca liczbę przeniesionych kategorii.
+   */
+  deleteGroup(id: Id, moveToGroupId: Id): Promise<number>
 
   /** Wszystkie wpisy z danego roku. */
   listEntries(year: number): Promise<Entry[]>
