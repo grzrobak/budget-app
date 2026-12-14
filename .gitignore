@@ -5,6 +5,11 @@ dev-dist/
 coverage/
 *.local
 
+# Konfiguracja lokalna (klucze środowiska)
+.env
+.env.*
+!.env.example
+
 # Prawdziwe dane finansowe – NIGDY nie commitujemy
 *.xlsx
 *.xls

@@ -59,7 +59,6 @@ export class BudgetDatabase extends Dexie {
         settings: 'id, updatedAt, deletedAt',
       })
       .upgrade(async (tx) => {
-        const now = Date.now()
         await tx
           .table<Entry>('entries')
           .toCollection()
@@ -83,14 +82,14 @@ export class BudgetDatabase extends Dexie {
               record.deletedAt = record.deletedAt ?? null
             })
         }
-        await tx.table<Settings>('settings').add(defaultSettings(now))
+        await tx.table<Settings>('settings').add(defaultSettings())
       })
 
     // Nowa, pusta baza: od razu domyślne grupy i ustawienia.
     this.on('populate', (tx) => {
       const now = Date.now()
       void tx.table<Group>('groups').bulkAdd(createDefaultGroups(() => crypto.randomUUID(), now))
-      void tx.table<Settings>('settings').add(defaultSettings(now))
+      void tx.table<Settings>('settings').add(defaultSettings())
     })
   }
 }

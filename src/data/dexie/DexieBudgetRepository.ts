@@ -24,6 +24,7 @@ import {
   type BackupData,
   type BudgetRepository,
   type CategoryInput,
+  type ChangeListener,
   type EntryInput,
   type GoalInput,
   type GroupInput,
@@ -32,6 +33,7 @@ import {
   type PlanRuleInput,
   type SettingsInput,
   type SnapshotInput,
+  type SyncData,
   type WithdrawalInput,
   type YearMonthKey,
 } from '../repository'
@@ -77,6 +79,7 @@ function assertUniqueIds(records: readonly { id: Id }[], what: string): void {
 export class DexieBudgetRepository implements BudgetRepository {
   private readonly now: () => Timestamp
   private readonly newId: () => Id
+  private readonly listeners = new Set<ChangeListener>()
 
   constructor(
     private readonly db: BudgetDatabase,
@@ -84,6 +87,39 @@ export class DexieBudgetRepository implements BudgetRepository {
   ) {
     this.now = options.now ?? Date.now
     this.newId = options.newId ?? (() => crypto.randomUUID())
+    // Każdy zapis do bazy (także import i miękkie usunięcie) budzi słuchaczy zmian –
+    // z tego korzysta kolejka synchronizacji i odświeżanie ekranów.
+    for (const name of [
+      'groups',
+      'categories',
+      'entries',
+      'monthBudgets',
+      'planRules',
+      'accounts',
+      'snapshots',
+      'withdrawals',
+      'goals',
+      'settings',
+    ]) {
+      const table = this.db.table(name)
+      const notify = () => {
+        setTimeout(() => this.changed(), 0)
+      }
+      table.hook('creating', notify)
+      table.hook('updating', notify)
+      table.hook('deleting', notify)
+    }
+  }
+
+  subscribe(listener: ChangeListener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener()
   }
 
   async listCategories(): Promise<Category[]> {
@@ -387,20 +423,89 @@ export class DexieBudgetRepository implements BudgetRepository {
   }
 
   async getSettings(): Promise<Settings> {
-    return pickExisting(await this.db.settings.toArray()) ?? defaultSettings(this.now())
+    return pickExisting(await this.db.settings.toArray()) ?? defaultSettings()
   }
 
   async saveSettings(input: SettingsInput): Promise<Settings> {
     assertAmount(input.safetyBuffer)
     const existing = pickExisting(await this.db.settings.toArray())
     const settings: Settings = {
-      id: existing?.id ?? defaultSettings(this.now()).id,
+      id: existing?.id ?? defaultSettings().id,
       safetyBuffer: input.safetyBuffer,
       updatedAt: this.now(),
       deletedAt: null,
     }
     await this.db.settings.put(settings)
     return settings
+  }
+
+  async exportSyncData(): Promise<SyncData> {
+    const [groups, categories, entries, monthBudgets, planRules, accounts, snapshots, withdrawals, goals, settings] =
+      await Promise.all([
+        this.db.groups.toArray(),
+        this.db.categories.toArray(),
+        this.db.entries.toArray(),
+        this.db.monthBudgets.toArray(),
+        this.db.planRules.toArray(),
+        this.db.accounts.toArray(),
+        this.db.snapshots.toArray(),
+        this.db.withdrawals.toArray(),
+        this.db.goals.toArray(),
+        this.db.settings.toArray(),
+      ])
+    return { groups, categories, entries, monthBudgets, planRules, accounts, snapshots, withdrawals, goals, settings } as unknown as SyncData
+  }
+
+  async importSyncData(
+    data: SyncData,
+    { replace = false, purgeTombstonesBefore }: { replace?: boolean; purgeTombstonesBefore?: Timestamp } = {},
+  ): Promise<void> {
+    const tables = [
+      this.db.groups,
+      this.db.categories,
+      this.db.entries,
+      this.db.monthBudgets,
+      this.db.planRules,
+      this.db.accounts,
+      this.db.snapshots,
+      this.db.withdrawals,
+      this.db.goals,
+      this.db.settings,
+    ]
+    await this.db.transaction('rw', tables, async () => {
+      if (replace) await Promise.all(tables.map((table) => table.clear()))
+      await this.db.groups.bulkPut(data.groups as unknown as Group[])
+      await this.db.categories.bulkPut(data.categories as unknown as Category[])
+      await this.db.entries.bulkPut(data.entries as unknown as Entry[])
+      await this.db.monthBudgets.bulkPut(data.monthBudgets as unknown as MonthBudget[])
+      await this.db.planRules.bulkPut(data.planRules as unknown as PlanRule[])
+      await this.db.accounts.bulkPut(data.accounts as unknown as Account[])
+      await this.db.snapshots.bulkPut(data.snapshots as unknown as Snapshot[])
+      await this.db.withdrawals.bulkPut(data.withdrawals as unknown as Withdrawal[])
+      await this.db.goals.bulkPut(data.goals as unknown as Goal[])
+      await this.db.settings.bulkPut(data.settings as unknown as Settings[])
+      if (purgeTombstonesBefore !== undefined) {
+        // Nagrobki po 90 dniach nie są już potrzebne – to jedyne fizyczne usunięcie i dotyczy metadanych.
+        for (const name of [
+          'groups',
+          'categories',
+          'entries',
+          'monthBudgets',
+          'planRules',
+          'accounts',
+          'snapshots',
+          'withdrawals',
+          'goals',
+          'settings',
+        ]) {
+          await this.db
+            .table(name)
+            .filter((record: SyncMeta) => Boolean(record.deletedAt) && (record.deletedAt as number) < purgeTombstonesBefore)
+            .delete()
+        }
+      }
+    })
+    this.changed()
   }
 
   async createYearPlan(

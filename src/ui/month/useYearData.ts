@@ -20,6 +20,14 @@ const replaceById = <T extends { id: string }>(list: T[], item: T): T[] =>
 export function useYearData(year: number) {
   const [data, setData] = useState<YearData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  // Po synchronizacji z chmury wczytaj rok od nowa.
+  useEffect(() => {
+    const reload = () => setReloadKey((key) => key + 1)
+    window.addEventListener('budget-app:synced', reload)
+    return () => window.removeEventListener('budget-app:synced', reload)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -39,7 +47,7 @@ export function useYearData(year: number) {
     return () => {
       cancelled = true
     }
-  }, [year])
+  }, [year, reloadKey])
 
   /** Wykonuje zapis, a błąd pokazuje na ekranie i przekazuje dalej. */
   const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {

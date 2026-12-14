@@ -1,4 +1,4 @@
-import { DEFAULT_SAFETY_BUFFER, SETTINGS_ID, type Timestamp } from '../domain/types'
+import { DEFAULT_SAFETY_BUFFER, SETTINGS_ID, type Settings, type Timestamp } from '../domain/types'
 import type { Grosze } from '../domain/money'
 import type {
   Account,
@@ -11,7 +11,6 @@ import type {
   Month,
   MonthBudget,
   PlanRule,
-  Settings,
   Snapshot,
   Withdrawal,
 } from '../domain/types'
@@ -46,11 +45,14 @@ export type SettingsInput = Pick<Settings, 'safetyBuffer'>
 /** Kategoria → dane do zapisu (bez `updatedAt` i `deletedAt`, które ustawia repozytorium). */
 export const toCategoryInput = ({ updatedAt: _u, deletedAt: _d, ...rest }: Category): CategoryInput => rest
 
-/** Domyślny rekord ustawień (bez zapisu) – używany, gdy baza jeszcze go nie ma. */
-export const defaultSettings = (now: Timestamp): Settings => ({
+/**
+ * Domyślny rekord ustawień. `updatedAt: 0` – użytkownik ich jeszcze nie zmieniał,
+ * więc przy scalaniu każde ustawienie z innego urządzenia jest nowsze.
+ */
+export const defaultSettings = (): Settings => ({
   id: SETTINGS_ID,
   safetyBuffer: DEFAULT_SAFETY_BUFFER,
-  updatedAt: now,
+  updatedAt: 0,
   deletedAt: null,
 })
 
@@ -67,6 +69,40 @@ export interface MonthsDataCount {
   entries: number
   budgets: number
 }
+
+/** Tabele synchronizowane między urządzeniami (nazwy jak tabele Dexie). */
+export const SYNC_TABLES = [
+  'groups',
+  'categories',
+  'entries',
+  'monthBudgets',
+  'planRules',
+  'accounts',
+  'snapshots',
+  'withdrawals',
+  'goals',
+  'settings',
+] as const
+
+export type SyncTable = (typeof SYNC_TABLES)[number]
+
+/** Rekord w pliku synchronizacji – wspólne metadane i pola tabeli. */
+export interface SyncRecord {
+  id: Id
+  updatedAt: Timestamp
+  deletedAt?: Timestamp | null
+  [field: string]: unknown
+}
+
+/** Pełny stan danych do synchronizacji (także nagrobki). */
+export type SyncData = Record<SyncTable, SyncRecord[]>
+
+/** Słuchacz zmian danych w repozytorium. */
+export type ChangeListener = () => void
+
+/** Puste dane synchronizacji (wszystkie tabele bez rekordów). */
+export const emptySyncData = (): SyncData =>
+  Object.fromEntries(SYNC_TABLES.map((table) => [table, []])) as unknown as SyncData
 
 /**
  * Pełna kopia danych (kopia zapasowa JSON). Rekordy usunięte (nagrobki) nie trafiają do kopii.
@@ -171,6 +207,20 @@ export interface BudgetRepository {
   /** Ustawienia (bezpieczny zapas); domyślne, gdy baza jeszcze ich nie ma. */
   getSettings(): Promise<Settings>
   saveSettings(input: SettingsInput): Promise<Settings>
+
+  /** Wszystkie rekordy (także usunięte/nagrobki) do scalenia i wysłania. */
+  exportSyncData(): Promise<SyncData>
+  /**
+   * Zapisuje scalone rekordy (po id). `replace` czyści lokalne tabele przed wstawieniem –
+   * tylko pierwsza synchronizacja na urządzeniu bez danych użytkownika.
+   * `purgeTombstonesBefore` usuwa fizycznie stare nagrobki (czyszczenie po 90 dniach z SPEC).
+   */
+  importSyncData(
+    data: SyncData,
+    options?: { replace?: boolean; purgeTombstonesBefore?: Timestamp },
+  ): Promise<void>
+  /** Subskrypcja zmian danych (zapis przez repozytorium). Zwraca funkcję odpisującą. */
+  subscribe(listener: ChangeListener): () => void
 
   /** Wszystkie dane do kopii zapasowej JSON. */
   exportAll(): Promise<BackupData>

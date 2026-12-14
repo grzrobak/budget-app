@@ -2,6 +2,7 @@ import { useState } from 'react'
 import CategoriesScreen from './ui/categories/CategoriesScreen'
 import MonthScreen from './ui/month/MonthScreen'
 import SettingsScreen from './ui/settings/SettingsScreen'
+import SyncBadge from './ui/sync/SyncBadge'
 import YearScreen from './ui/year/YearScreen'
 
 type Screen = 'month' | 'year' | 'categories' | 'settings'
@@ -21,6 +22,7 @@ export default function App() {
       <main className="app">
         <header className="app-header">
           <h1>Budżet</h1>
+          <SyncBadge />
         </header>
         {screen === 'month' && <MonthScreen />}
         {screen === 'year' && <YearScreen />}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import BackupSection from './BackupSection'
+import SyncSection from './SyncSection'
 
 // Narzędzie migracyjne ładowane tylko na żądanie – razem z SheetJS trafia do osobnego pakietu.
 const LegacySheetImport = lazy(() => import('../../import/legacy-sheet'))
@@ -25,6 +26,7 @@ export default function SettingsScreen() {
   return (
     <section className="settings">
       <h2>Ustawienia</h2>
+      <SyncSection />
       <BackupSection />
       <h3>Narzędzia</h3>
       <ul className="settings-list">

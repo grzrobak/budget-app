@@ -1204,6 +1204,55 @@ button.icon {
   width: 7rem;
 }
 
+/* ---------- Synchronizacja ---------- */
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #33475b;
+}
+
+.sync-badge.sync-error,
+.sync-badge.sync-needs-auth {
+  background: #fdecea;
+  color: #a12622;
+}
+
+.sync-badge.sync-pending {
+  background: #fff4e0;
+  color: #8a5a00;
+}
+
+.sync-badge.sync-offline {
+  background: #eee;
+  color: #555;
+}
+
+.sync-section {
+  margin-bottom: 1.5rem;
+}
+
+.sync-summary {
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  margin-top: 0.75rem;
+}
+
+.sync-summary h4 {
+  margin: 0 0 0.35rem;
+}
+
+.sync-summary p {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+
 .show-archived {
   margin-top: 1.25rem;
 }
