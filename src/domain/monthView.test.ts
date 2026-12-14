@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { addableCategories, monthSections, shiftMonth, togglePaid } from './monthView'
+import {
+  addableCategories,
+  inheritedMethod,
+  monthSections,
+  pluralPl,
+  shiftMonth,
+  standingOrdersToMark,
+  togglePaid,
+  trackerRows,
+} from './monthView'
 import type { Category, Entry } from './types'
 
 // Zmyślone dane.
@@ -55,9 +64,9 @@ describe('monthSections', () => {
 })
 
 describe('addableCategories', () => {
-  it('zwraca niezarchiwizowane przychody i wydatki bez wpisu w miesiącu', () => {
+  it('zwraca niezarchiwizowane kategorie (także salda) bez wpisu w miesiącu', () => {
     const entries = [e('czynsz', true), e('pensja', false), e('prad', false, 11)]
-    expect(addableCategories(categories, entries, 2026, 12).map((c) => c.id)).toEqual(['prad', 'gaz', 'oszcz'])
+    expect(addableCategories(categories, entries, 2026, 12).map((c) => c.id)).toEqual(['prad', 'gaz', 'oszcz', 'hipoteka'])
   })
 })
 
@@ -78,5 +87,59 @@ describe('shiftMonth', () => {
     expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 })
     expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 })
     expect(shiftMonth(2026, 6, -1)).toEqual({ year: 2026, month: 5 })
+  })
+})
+
+const withMethod = (entry: Entry, method: Entry['method']): Entry => ({ ...entry, method })
+
+describe('standingOrdersToMark', () => {
+  it('wybiera niezapłacone zlecenia stałe z danego miesiąca', () => {
+    const entries = [
+      withMethod(e('czynsz', false), 'standing_order'), // tak
+      withMethod(e('prad', true), 'standing_order'), // już zapłacone
+      withMethod(e('gaz', false), 'manual'), // ręcznie
+      e('oszcz', false), // bez sposobu
+      withMethod(e('pensja', false), 'standing_order'), // przychód zleceniem – tak
+      withMethod(e('czynsz', false, 11), 'standing_order'), // inny miesiąc
+      withMethod(e('hipoteka', false), 'standing_order'), // saldo – nie
+      withMethod(e('nieznana', false), 'standing_order'), // nieznana kategoria – nie
+    ]
+    expect(standingOrdersToMark(entries, categories, 2026, 12).map((x) => x.categoryId)).toEqual(['czynsz', 'pensja'])
+  })
+
+  it('pusto, gdy nie ma czego odhaczać', () => {
+    expect(standingOrdersToMark([withMethod(e('czynsz', true), 'standing_order')], categories, 2026, 12)).toEqual([])
+  })
+})
+
+describe('trackerRows', () => {
+  it('zwraca salda miesiąca w kolejności kategorii', () => {
+    const entries = [e('hipoteka', false), e('czynsz', false), e('hipoteka', false, 11)]
+    expect(trackerRows(entries, categories, 2026, 12).map((r) => [r.category.id, r.entry.month])).toEqual([['hipoteka', 12]])
+  })
+})
+
+describe('inheritedMethod', () => {
+  it('dziedziczy sposób z ostatniego wpisu, bez wpisu – brak', () => {
+    expect(inheritedMethod(withMethod(e('czynsz', true), 'standing_order'))).toBe('standing_order')
+    expect(inheritedMethod(withMethod(e('czynsz', true), 'manual'))).toBe('manual')
+    expect(inheritedMethod(e('czynsz', true))).toBeNull()
+    expect(inheritedMethod(undefined)).toBeNull()
+  })
+})
+
+describe('pluralPl', () => {
+  it.each([
+    [1, 'zlecenie'],
+    [2, 'zlecenia'],
+    [4, 'zlecenia'],
+    [5, 'zleceń'],
+    [12, 'zleceń'],
+    [14, 'zleceń'],
+    [22, 'zlecenia'],
+    [25, 'zleceń'],
+    [0, 'zleceń'],
+  ])('%i → %s', (n, word) => {
+    expect(pluralPl(n, 'zlecenie', 'zlecenia', 'zleceń')).toBe(word)
   })
 })

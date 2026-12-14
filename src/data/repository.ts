@@ -26,6 +26,12 @@ export interface BudgetRepository {
   upsertEntry(input: EntryInput): Promise<Entry>
   /** Jak `upsertEntry`, dla wielu wpisów w jednej transakcji (import). */
   upsertEntries(inputs: readonly EntryInput[]): Promise<Entry[]>
+  /** Usuwa wpis (tylko komórkę miesiąca, nie kategorię). Brak wpisu o tym id nie jest błędem. */
+  deleteEntry(id: Id): Promise<void>
+  /** Przywraca usunięty wpis z tym samym id (np. „Cofnij”). */
+  restoreEntry(entry: Entry): Promise<Entry>
+  /** Ostatni wpis kategorii przed danym miesiącem (najbliższy wcześniejszy), także z poprzednich lat. */
+  lastEntryBefore(categoryId: Id, year: number, month: Month): Promise<Entry | undefined>
 
   /** Budżety miesięczne z danego roku. */
   listMonthBudgets(year: number): Promise<MonthBudget[]>

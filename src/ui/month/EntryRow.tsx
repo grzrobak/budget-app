@@ -1,5 +1,6 @@
 import { formatPLN } from '../../domain/money'
 import type { MonthRow } from '../../domain/monthView'
+import type { Category } from '../../domain/types'
 
 export function StandingOrderIcon() {
   return (
@@ -18,22 +19,27 @@ export function StandingOrderIcon() {
 }
 
 interface Props {
-  row: MonthRow
-  onTogglePaid: () => void
+  row: MonthRow<Category>
+  /** Brak = wiersz bez checkboxa (salda). */
+  onTogglePaid?: () => void
   onOpen: () => void
 }
 
+export const paidLabel = (category: Category) => (category.kind === 'income' ? 'otrzymane' : 'zapłacone')
+
 export default function EntryRow({ row: { entry, category }, onTogglePaid, onOpen }: Props) {
   return (
-    <li className={`entry-row${entry.paid ? ' paid' : ''}`}>
-      <label className="paid-toggle">
-        <input
-          type="checkbox"
-          checked={entry.paid}
-          onChange={onTogglePaid}
-          aria-label={`${category.name} – zapłacone`}
-        />
-      </label>
+    <li className={`entry-row${entry.paid && onTogglePaid ? ' paid' : ''}${onTogglePaid ? '' : ' no-check'}`}>
+      {onTogglePaid && (
+        <label className="paid-toggle">
+          <input
+            type="checkbox"
+            checked={entry.paid}
+            onChange={onTogglePaid}
+            aria-label={`${category.name} – ${paidLabel(category)}`}
+          />
+        </label>
+      )}
       <button type="button" className="entry-main" onClick={onOpen}>
         <span className="entry-name">
           {category.name}

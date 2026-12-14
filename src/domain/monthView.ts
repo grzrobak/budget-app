@@ -1,4 +1,4 @@
-import type { Category, Entry, ExpenseCategory, IncomeCategory, Month, PaymentMethod } from './types'
+import type { Category, Entry, ExpenseCategory, IncomeCategory, Month, PaymentMethod, TrackerCategory } from './types'
 
 export type SectionId = 'income' | 'regular' | 'savings' | 'business'
 
@@ -13,10 +13,12 @@ const SECTION_ORDER: SectionId[] = ['income', 'regular', 'savings', 'business']
 
 export type BudgetCategory = ExpenseCategory | IncomeCategory
 
-export interface MonthRow {
+export interface MonthRow<C extends Category = BudgetCategory> {
   entry: Entry
-  category: BudgetCategory
+  category: C
 }
+
+export type TrackerRow = MonthRow<TrackerCategory>
 
 export interface MonthSection {
   id: SectionId
@@ -66,17 +68,65 @@ export function monthSections(
   }))
 }
 
-/** Kategorie, które można dodać w danym miesiącu: przychody i wydatki bez wpisu w tym miesiącu, niezarchiwizowane. */
+/** Kategorie, które można dodać w danym miesiącu: niezarchiwizowane, bez wpisu w tym miesiącu (także salda). */
 export function addableCategories(
   categories: readonly Category[],
   entries: readonly Entry[],
   year: number,
   month: Month,
-): BudgetCategory[] {
+): Category[] {
   const used = new Set(entries.filter((e) => e.year === year && e.month === month).map((e) => e.categoryId))
-  return categories
-    .filter((c): c is BudgetCategory => c.kind !== 'tracker' && !c.archived && !used.has(c.id))
-    .sort((a, b) => a.order - b.order)
+  return categories.filter((c) => !c.archived && !used.has(c.id)).sort((a, b) => a.order - b.order)
+}
+
+/** Salda (trackery) miesiąca w kolejności kategorii. Nie wpływają na podsumowania. */
+export function trackerRows(
+  entries: readonly Entry[],
+  categories: readonly Category[],
+  year: number,
+  month: Month,
+): TrackerRow[] {
+  const cats = new Map(categories.map((c) => [c.id, c]))
+  const rows: TrackerRow[] = []
+  for (const entry of entries) {
+    if (entry.year !== year || entry.month !== month) continue
+    const category = cats.get(entry.categoryId)
+    if (category?.kind === 'tracker') rows.push({ entry, category })
+  }
+  return rows.sort((a, b) => a.category.order - b.category.order)
+}
+
+/** Niezapłacone wpisy miesiąca opłacane zleceniem stałym – do „Odhacz zlecenia”. */
+export function standingOrdersToMark(
+  entries: readonly Entry[],
+  categories: readonly Category[],
+  year: number,
+  month: Month,
+): Entry[] {
+  const kinds = new Map(categories.map((c) => [c.id, c.kind]))
+  return entries.filter(
+    (e) =>
+      e.year === year &&
+      e.month === month &&
+      !e.paid &&
+      e.method === 'standing_order' &&
+      kinds.has(e.categoryId) &&
+      kinds.get(e.categoryId) !== 'tracker',
+  )
+}
+
+/** Sposób płatności nowego wpisu: dziedziczony z ostatniego wpisu tej kategorii (jeśli był). */
+export function inheritedMethod(lastEntry: Pick<Entry, 'method'> | undefined): PaymentMethod | null {
+  return lastEntry?.method ?? null
+}
+
+/** Polska odmiana po liczbie: 1 zlecenie, 2 zlecenia, 5 zleceń, 22 zlecenia, 12 zleceń. */
+export function pluralPl(n: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(n)
+  if (abs === 1) return one
+  const lastDigit = abs % 10
+  const lastTwo = abs % 100
+  return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? few : many
 }
 
 /**

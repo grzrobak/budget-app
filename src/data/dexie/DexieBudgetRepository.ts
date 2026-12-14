@@ -1,3 +1,4 @@
+import { Dexie } from 'dexie'
 import type { Grosze } from '../../domain/money'
 import type { Category, Entry, Id, Month, MonthBudget, Timestamp } from '../../domain/types'
 import {
@@ -67,6 +68,25 @@ export class DexieBudgetRepository implements BudgetRepository {
       await this.db.entries.bulkPut(entries)
       return entries
     })
+  }
+
+  async deleteEntry(id: Id): Promise<void> {
+    await this.db.entries.delete(id)
+  }
+
+  async restoreEntry(entry: Entry): Promise<Entry> {
+    assertMonth(entry.month)
+    assertAmount(entry.amount)
+    const restored: Entry = { ...entry, updatedAt: this.now() }
+    await this.db.entries.add(restored)
+    return restored
+  }
+
+  async lastEntryBefore(categoryId: Id, year: number, month: Month): Promise<Entry | undefined> {
+    return this.db.entries
+      .where('[categoryId+year+month]')
+      .between([categoryId, Dexie.minKey, Dexie.minKey], [categoryId, year, month], true, false)
+      .last()
   }
 
   async listMonthBudgets(year: number): Promise<MonthBudget[]> {

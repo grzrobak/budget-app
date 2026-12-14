@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { repository, type CategoryInput, type EntryInput } from '../../data'
-import type { Category, Entry, MonthBudget } from '../../domain/types'
+import type { Grosze } from '../../domain/money'
+import type { Category, Entry, Id, Month, MonthBudget } from '../../domain/types'
 
 export interface YearData {
   categories: Category[]
@@ -34,27 +35,79 @@ export function useYearData(year: number) {
     }
   }, [year])
 
-  const saveEntry = useCallback(async (input: EntryInput) => {
+  /** Wykonuje zapis, a błąd pokazuje na ekranie i przekazuje dalej. */
+  const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
     try {
-      const saved = await repository.upsertEntry(input)
-      setData((d) => d && { ...d, entries: replaceById(d.entries, saved) })
-      return saved
+      return await action()
     } catch (e) {
       setError(String(e))
       throw e
     }
   }, [])
 
-  const saveCategory = useCallback(async (input: CategoryInput) => {
-    try {
-      const saved = await repository.saveCategory(input)
-      setData((d) => d && { ...d, categories: replaceById(d.categories, saved) })
-      return saved
-    } catch (e) {
-      setError(String(e))
-      throw e
-    }
-  }, [])
+  const saveEntry = useCallback(
+    (input: EntryInput) =>
+      run(async () => {
+        const saved = await repository.upsertEntry(input)
+        setData((d) => d && { ...d, entries: replaceById(d.entries, saved) })
+        return saved
+      }),
+    [run],
+  )
 
-  return { data, error, saveEntry, saveCategory }
+  const saveEntries = useCallback(
+    (inputs: readonly EntryInput[]) =>
+      run(async () => {
+        const saved = await repository.upsertEntries(inputs)
+        setData((d) => d && { ...d, entries: saved.reduce(replaceById, d.entries) })
+        return saved
+      }),
+    [run],
+  )
+
+  const deleteEntry = useCallback(
+    (id: Id) =>
+      run(async () => {
+        await repository.deleteEntry(id)
+        setData((d) => d && { ...d, entries: d.entries.filter((e) => e.id !== id) })
+      }),
+    [run],
+  )
+
+  const restoreEntry = useCallback(
+    (entry: Entry) =>
+      run(async () => {
+        const restored = await repository.restoreEntry(entry)
+        setData((d) => d && { ...d, entries: replaceById(d.entries, restored) })
+        return restored
+      }),
+    [run],
+  )
+
+  const saveCategory = useCallback(
+    (input: CategoryInput) =>
+      run(async () => {
+        const saved = await repository.saveCategory(input)
+        setData((d) => d && { ...d, categories: replaceById(d.categories, saved) })
+        return saved
+      }),
+    [run],
+  )
+
+  const saveBudget = useCallback(
+    (month: Month, amount: Grosze) =>
+      run(async () => {
+        const saved = await repository.setMonthBudget(year, month, amount)
+        setData((d) => d && { ...d, budgets: replaceById(d.budgets, saved) })
+        return saved
+      }),
+    [run, year],
+  )
+
+  const lastEntryBefore = useCallback(
+    (categoryId: Id, month: Month) => repository.lastEntryBefore(categoryId, year, month),
+    [year],
+  )
+
+  return { data, error, saveEntry, saveEntries, deleteEntry, restoreEntry, saveCategory, saveBudget, lastEntryBefore }
 }

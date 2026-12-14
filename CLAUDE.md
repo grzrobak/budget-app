@@ -23,11 +23,12 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 - `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
   - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Entry`, `MonthBudget`
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
-  - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), kategorie do dodania, przełączanie „zapłacone”
+  - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
   - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
   - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
   - Zmiana schematu = nowa `version()` w `src/data/dexie/db.ts`, nigdy edycja istniejącej.
+  - Usuwanie wpisu nie pyta o potwierdzenie – UI pokazuje powiadomienie z „Cofnij” (`restoreEntry` przywraca ten sam id).
 - `src/import/` – import z pliku xlsx (SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm). Plik jest czytany wyłącznie w przeglądarce.
   - `parseWorkbook.ts` – arkusz → wiersze, budżety i wartości referencyjne; miesiące z dat w D1, F1, H1…, sekcje po etykietach w kolumnie A
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy

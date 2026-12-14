@@ -99,6 +99,51 @@ describe('DexieBudgetRepository – wpisy', () => {
   })
 })
 
+describe('DexieBudgetRepository – usuwanie i przywracanie wpisów', () => {
+  it('deleteEntry usuwa tylko wskazany wpis', async () => {
+    const march = await repo.upsertEntry(cell())
+    await repo.upsertEntry(cell({ month: 4 }))
+    await repo.deleteEntry(march.id)
+    expect((await repo.listEntries(2026)).map((e) => e.month)).toEqual([4])
+  })
+
+  it('deleteEntry nie usuwa kategorii', async () => {
+    const cat = await repo.saveCategory({ name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 0, order: 1, archived: false })
+    const entry = await repo.upsertEntry(cell({ categoryId: cat.id }))
+    await repo.deleteEntry(entry.id)
+    expect(await repo.listCategories()).toHaveLength(1)
+  })
+
+  it('deleteEntry nieistniejącego wpisu nie rzuca błędu', async () => {
+    await expect(repo.deleteEntry('brak')).resolves.toBeUndefined()
+  })
+
+  it('restoreEntry przywraca wpis z tym samym id', async () => {
+    const entry = await repo.upsertEntry(cell({ note: 'londyn', paid: true, method: 'manual' }))
+    await repo.deleteEntry(entry.id)
+    clock = 9000
+    const restored = await repo.restoreEntry(entry)
+    expect(restored).toEqual({ ...entry, updatedAt: 9000 })
+    expect(await repo.listEntries(2026)).toEqual([restored])
+  })
+})
+
+describe('DexieBudgetRepository – lastEntryBefore', () => {
+  it('zwraca najbliższy wcześniejszy wpis kategorii, także z poprzedniego roku', async () => {
+    await repo.upsertEntry(cell({ year: 2025, month: 11, method: 'manual' }))
+    await repo.upsertEntry(cell({ year: 2025, month: 12, method: 'standing_order' }))
+    await repo.upsertEntry(cell({ year: 2026, month: 2, method: null }))
+    await repo.upsertEntry(cell({ categoryId: 'inna', year: 2025, month: 12, method: 'manual' }))
+
+    expect((await repo.lastEntryBefore('cat-1', 2026, 1))?.method).toBe('standing_order')
+    expect((await repo.lastEntryBefore('cat-1', 2026, 3))).toMatchObject({ year: 2026, month: 2 })
+    // Sam miesiąc docelowy się nie liczy.
+    expect((await repo.lastEntryBefore('cat-1', 2026, 2))).toMatchObject({ year: 2025, month: 12 })
+    expect(await repo.lastEntryBefore('cat-1', 2025, 11)).toBeUndefined()
+    expect(await repo.lastEntryBefore('nowa', 2026, 5)).toBeUndefined()
+  })
+})
+
 describe('DexieBudgetRepository – budżet miesięczny', () => {
   it('ustawia i nadpisuje budżet miesiąca, zachowując id', async () => {
     const first = await repo.setMonthBudget(2026, 3, 500000)

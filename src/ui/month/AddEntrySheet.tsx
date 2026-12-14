@@ -1,29 +1,47 @@
 import { useState, type FormEvent } from 'react'
 import type { CategoryInput, EntryInput } from '../../data'
 import { parsePLN, toInputValue } from '../../domain/money'
+import { inheritedMethod, SECTION_LABELS, sectionOf, type SectionId } from '../../domain/monthView'
 import { nameKey } from '../../domain/names'
-import { SECTION_LABELS, sectionOf, type BudgetCategory, type SectionId } from '../../domain/monthView'
-import type { Category, Month } from '../../domain/types'
+import type { Category, Entry, Id, Month } from '../../domain/types'
 import Sheet from '../Sheet'
+
+/** Grupy w formularzu dodawania: sekcje listy + salda. */
+type GroupId = SectionId | 'tracker'
+
+const GROUP_LABELS: Record<GroupId, string> = { ...SECTION_LABELS, tracker: 'Salda' }
+const GROUPS = Object.keys(GROUP_LABELS) as GroupId[]
+
+const groupOf = (c: Category): GroupId => (c.kind === 'tracker' ? 'tracker' : sectionOf(c))
 
 interface Props {
   year: number
   month: Month
   categories: readonly Category[]
-  addable: readonly BudgetCategory[]
+  addable: readonly Category[]
   onSaveEntry: (input: EntryInput) => Promise<unknown>
   onSaveCategory: (input: CategoryInput) => Promise<Category>
+  lastEntryBefore: (categoryId: Id, month: Month) => Promise<Entry | undefined>
   onClose: () => void
 }
 
 type Mode = 'existing' | 'new'
 
-export default function AddEntrySheet({ year, month, categories, addable, onSaveEntry, onSaveCategory, onClose }: Props) {
+export default function AddEntrySheet({
+  year,
+  month,
+  categories,
+  addable,
+  onSaveEntry,
+  onSaveCategory,
+  lastEntryBefore,
+  onClose,
+}: Props) {
   const [mode, setMode] = useState<Mode>(addable.length > 0 ? 'existing' : 'new')
   const [categoryId, setCategoryId] = useState(addable[0]?.id ?? '')
   const [amountText, setAmountText] = useState(addable[0] ? toInputValue(addable[0].defaultAmount) : '')
   const [name, setName] = useState('')
-  const [section, setSection] = useState<SectionId>('regular')
+  const [group, setGroup] = useState<GroupId>('regular')
   const [includeInBalance, setIncludeInBalance] = useState(true)
   const [saveAsDefault, setSaveAsDefault] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -37,6 +55,18 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
     if (c) setAmountText(toInputValue(c.defaultAmount))
   }
 
+  async function createCategory(trimmed: string, amount: number): Promise<Category> {
+    const base = {
+      name: trimmed,
+      defaultAmount: saveAsDefault ? amount : 0,
+      order: Math.max(0, ...categories.map((c) => c.order)) + 1,
+      archived: false,
+    }
+    if (group === 'income') return onSaveCategory({ ...base, kind: 'income', includeInBalance })
+    if (group === 'tracker') return onSaveCategory({ ...base, kind: 'tracker' })
+    return onSaveCategory({ ...base, kind: 'expense', group })
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -44,28 +74,21 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
     setBusy(true)
     try {
       let id = categoryId
+      let method: Entry['method'] = null
       if (mode === 'new') {
         const trimmed = name.trim()
         if (!trimmed) return setError('Podaj nazwę pozycji')
-        const kind = section === 'income' ? 'income' : 'expense'
+        const kind = group === 'income' ? 'income' : group === 'tracker' ? 'tracker' : 'expense'
         if (categories.some((c) => c.kind === kind && nameKey(c.name) === nameKey(trimmed))) {
           return setError('Taka pozycja już istnieje – wybierz ją z listy istniejących.')
         }
-        const base = {
-          name: trimmed,
-          defaultAmount: saveAsDefault ? amount : 0,
-          order: Math.max(0, ...categories.map((c) => c.order)) + 1,
-          archived: false,
-        }
-        const created = await onSaveCategory(
-          section === 'income'
-            ? { ...base, kind: 'income', includeInBalance }
-            : { ...base, kind: 'expense', group: section },
-        )
-        id = created.id
+        id = (await createCategory(trimmed, amount)).id
+      } else {
+        if (!id) return setError('Wybierz pozycję')
+        // Sposób płatności dziedziczony z ostatniego wpisu tej kategorii (także z poprzedniego roku).
+        method = inheritedMethod(await lastEntryBefore(id, month))
       }
-      if (!id) return setError('Wybierz pozycję')
-      await onSaveEntry({ categoryId: id, year, month, amount, paid: false, method: null, note: '' })
+      await onSaveEntry({ categoryId: id, year, month, amount, paid: false, method, note: '' })
       onClose()
     } finally {
       setBusy(false)
@@ -76,7 +99,12 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
     <Sheet title="Dodaj pozycję" onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <div className="segmented" role="group" aria-label="Rodzaj pozycji">
-          <button type="button" aria-pressed={mode === 'existing'} disabled={addable.length === 0} onClick={() => setMode('existing')}>
+          <button
+            type="button"
+            aria-pressed={mode === 'existing'}
+            disabled={addable.length === 0}
+            onClick={() => setMode('existing')}
+          >
             Istniejąca
           </button>
           <button type="button" aria-pressed={mode === 'new'} onClick={() => setMode('new')}>
@@ -88,10 +116,10 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
           <label className="field">
             <span>Pozycja</span>
             <select value={categoryId} onChange={(e) => pickCategory(e.target.value)}>
-              {(Object.keys(SECTION_LABELS) as SectionId[]).map((s) => {
-                const items = addable.filter((c) => sectionOf(c) === s)
+              {GROUPS.map((g) => {
+                const items = addable.filter((c) => groupOf(c) === g)
                 return items.length === 0 ? null : (
-                  <optgroup key={s} label={SECTION_LABELS[s]}>
+                  <optgroup key={g} label={GROUP_LABELS[g]}>
                     {items.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -110,15 +138,15 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
             </label>
             <label className="field">
               <span>Grupa</span>
-              <select value={section} onChange={(e) => setSection(e.target.value as SectionId)}>
-                {(Object.keys(SECTION_LABELS) as SectionId[]).map((s) => (
-                  <option key={s} value={s}>
-                    {SECTION_LABELS[s]}
+              <select value={group} onChange={(e) => setGroup(e.target.value as GroupId)}>
+                {GROUPS.map((g) => (
+                  <option key={g} value={g}>
+                    {GROUP_LABELS[g]}
                   </option>
                 ))}
               </select>
             </label>
-            {section === 'income' && (
+            {group === 'income' && (
               <label className="check">
                 <input type="checkbox" checked={includeInBalance} onChange={(e) => setIncludeInBalance(e.target.checked)} />
                 Wlicza się do bilansu
@@ -128,7 +156,7 @@ export default function AddEntrySheet({ year, month, categories, addable, onSave
         )}
 
         <label className="field">
-          <span>Kwota</span>
+          <span>{mode === 'new' && group === 'tracker' ? 'Wartość' : 'Kwota'}</span>
           <input inputMode="decimal" autoComplete="off" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
         </label>
         {mode === 'new' && (

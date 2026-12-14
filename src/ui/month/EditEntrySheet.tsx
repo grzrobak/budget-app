@@ -2,17 +2,20 @@ import { useState, type FormEvent } from 'react'
 import type { CategoryInput, EntryInput } from '../../data'
 import { formatPLN, parsePLN, toInputValue } from '../../domain/money'
 import type { MonthRow } from '../../domain/monthView'
-import type { PaymentMethod } from '../../domain/types'
+import type { Category, PaymentMethod } from '../../domain/types'
 import Sheet from '../Sheet'
 
 interface Props {
-  row: MonthRow
+  row: MonthRow<Category>
   onSaveEntry: (input: EntryInput) => Promise<unknown>
   onSaveCategory: (input: CategoryInput) => Promise<unknown>
+  /** Usuwa wpis z tego miesiąca (kategoria zostaje); cofnięcie obsługuje ekran. */
+  onDelete: () => void
   onClose: () => void
 }
 
-export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, onSaveCategory, onClose }: Props) {
+export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, onSaveCategory, onDelete, onClose }: Props) {
+  const isTracker = category.kind === 'tracker'
   const [amountText, setAmountText] = useState(toInputValue(entry.amount))
   const [paid, setPaid] = useState(entry.paid)
   const [method, setMethod] = useState<PaymentMethod | null>(entry.method)
@@ -62,27 +65,36 @@ export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, 
           </button>
         </div>
 
-        <label className="check">
-          <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
-          {category.kind === 'income' ? 'Otrzymane / zapłacone' : 'Zapłacone'}
-        </label>
+        {!isTracker && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+              {category.kind === 'income' ? 'Otrzymane' : 'Zapłacone'}
+            </label>
 
-        <fieldset className="choice">
-          <legend>Sposób</legend>
-          <label>
-            <input type="radio" name="method" checked={method === 'standing_order'} onChange={() => setMethod('standing_order')} />
-            Zlecenie stałe
-          </label>
-          <label>
-            <input type="radio" name="method" checked={method === 'manual'} onChange={() => setMethod('manual')} />
-            Ręcznie
-          </label>
-          {method !== null && (
-            <button type="button" className="link" onClick={() => setMethod(null)}>
-              wyczyść
-            </button>
-          )}
-        </fieldset>
+            <fieldset className="choice">
+              <legend>Sposób</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="method"
+                  checked={method === 'standing_order'}
+                  onChange={() => setMethod('standing_order')}
+                />
+                Zlecenie stałe
+              </label>
+              <label>
+                <input type="radio" name="method" checked={method === 'manual'} onChange={() => setMethod('manual')} />
+                Ręcznie
+              </label>
+              {method !== null && (
+                <button type="button" className="link" onClick={() => setMethod(null)}>
+                  wyczyść
+                </button>
+              )}
+            </fieldset>
+          </>
+        )}
 
         <label className="field">
           <span>Notatka</span>
@@ -90,6 +102,10 @@ export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, 
         </label>
 
         <div className="actions">
+          <button type="button" className="danger" onClick={onDelete}>
+            Usuń
+          </button>
+          <span className="spacer" />
           <button type="button" onClick={onClose}>
             Anuluj
           </button>
