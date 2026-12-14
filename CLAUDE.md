@@ -1,0 +1,58 @@
+# Budżet – PWA do planowania rocznego budżetu domowego
+
+Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właściciela. Na tym etapie **odwzorowujemy dokładnie to, co robi arkusz – bez nowych funkcji**.
+
+## Stos
+- Vite + React + TypeScript
+- vite-plugin-pwa (manifest, service worker, działanie offline, instalowalność)
+- Dexie (IndexedDB) – dane wyłącznie lokalnie w przeglądarce, **bez backendu**
+- Vitest do testów logiki
+- UI po polsku; kwoty w PLN w formacie „1 234,56 zł” (`formatPLN` w `src/domain/money.ts`)
+- Kwoty przechowujemy jako **liczby całkowite w groszach** (typ `Grosze`)
+- Mobile-first, ale widok roku ma wygodnie działać na komputerze
+- Deploy na GitHub Pages przez GitHub Actions (`.github/workflows/deploy.yml`), `base: /budget-app/`
+
+## Polecenia
+- `npm run dev` – serwer deweloperski
+- `npm test` – testy (Vitest), `npm run test:watch` – tryb watch
+- `npm run build` – typecheck + build produkcyjny do `dist/`
+- `npm run preview` – podgląd builda (z service workerem)
+- `npm run generate-icons` – generuje ikony PWA z `public/favicon.svg`
+
+## Struktura
+- `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
+- `src/` – UI (React)
+- `public/` – ikony i statyczne zasoby PWA
+
+## Dziedzina (jak działa arkusz)
+- Jeden arkusz = jeden rok. Wiersze to pozycje (kategorie), kolumny to miesiące.
+- Każda pozycja ma domyślną, planowaną kwotę (kolumna B). Dla każdego miesiąca są dwie wartości: **kwota** i **status/notatka**.
+- Na początku roku wpisywany jest plan na wszystkie miesiące, potem co miesiąc odhacza się, co zapłacone, i poprawia kwoty na rzeczywiste.
+- Status:
+  - „zlecenie” – zapłacone zleceniem stałym,
+  - „x” – zapłacone ręcznie,
+  - puste – jeszcze niezapłacone,
+  - inny tekst – notatka (np. „londyn”, „ubezpieczenie domu”).
+- Kwoty ujemne to zwroty i są poprawne.
+- Pozycje **wydatków** dzielą się na grupy:
+  - **zwykłe** (domowe),
+  - **oszczędności** (np. „oszczędności PekaO”, „nadpłata dom”) – liczą się do Kosztów, ale nie do „Kosztów bez oszczędzania”,
+  - **działalność** (np. „księgowa”, „działalność koszty”) – koszty firmy.
+- Pozycje **przychodów** (pensje, 800+, dodatki). Każdy przychód ma flagę, czy wlicza się do bilansu.
+- Dla każdego miesiąca jest **budżet** – kwota na bieżące życie (np. 5000 zł), niewypisana w pozycjach.
+
+### Podsumowania miesiąca
+- **Koszty** = suma wszystkich wydatków
+- **Koszty bez oszczędzania** = suma wydatków z grupy „zwykłe”
+- **Dochód** = przychody wliczane − wydatki z grupy „działalność”
+- **Zostaje** = przychody wliczane − Koszty
+- **Nadwyżka** = Zostaje − budżet
+
+### Trackery (wiersze informacyjne)
+Pod podsumowaniami arkusz ma wiersze informacyjne: ile zostało hipoteki, stan oszczędności, karta, PPK, pożyczki, „wydane z oszczędności”. Każdy ma wartość i notatkę na każdy miesiąc i **nie wpływa na podsumowania**.
+
+## Zasady
+- **Prawdziwych danych finansowych nigdy nie commitujemy.** `.gitignore` wyklucza `*.xlsx`, `*.xls`, `*.csv` i `*.backup.json`. Nie czytaj, nie kopiuj ani nie cytuj zawartości plików z prawdziwymi danymi (np. arkusza w katalogu projektu) do kodu, testów, fixture'ów, commitów ani do zewnętrznych usług.
+- W testach używamy wyłącznie zmyślonych danych.
+- Logika obliczeń to czyste funkcje TypeScript w `src/domain`, oddzielone od UI i pokryte testami.
+- Nie dodajemy funkcji, których arkusz nie ma, dopóki właściciel o to nie poprosi.
