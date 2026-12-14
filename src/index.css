@@ -1256,3 +1256,237 @@ button.icon {
 .show-archived {
   margin-top: 1.25rem;
 }
+
+/* ---------- Miesiąc v2: karta, sekcje, panel edycji ---------- */
+
+.summary-main-label {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.summary-main {
+  margin: 0 0 0.75rem;
+  font-size: 1.9rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.buffer-state {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.positive {
+  color: var(--color-primary);
+}
+
+.warning-text {
+  color: #8a5a00;
+}
+
+/* Nagłówek panelu: akcje zawsze u góry, nad klawiaturą. */
+.sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  background: var(--color-bg, #fff);
+}
+
+.sheet-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex: none;
+}
+
+.sheet-actions button {
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+/* Szybkie kwoty – jeden przewijany rząd. */
+.quick-amounts {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.quick-amounts .chip {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  border-radius: 999px;
+  padding: 0.35rem 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.quick-amounts .chip small {
+  color: #666;
+  font-size: 0.7rem;
+}
+
+.goal-tile {
+  border: 1px solid #e3e3e3;
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  background: #f7faf8;
+}
+
+.goal-tile-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-shortfall {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.live-effect {
+  border-top: 1px solid #eee;
+  padding-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.live-effect p {
+  margin: 0.15rem 0;
+}
+
+/* „Na co idzie". */
+.spending-list,
+.goal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.spending-head,
+.goal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.spending-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.spending-total,
+.goal-head span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spending-bar {
+  position: relative;
+  height: 0.6rem;
+  margin-top: 0.3rem;
+  border-radius: 999px;
+  background: #eee;
+  overflow: hidden;
+}
+
+.spending-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #9bb7a8;
+  transition: width 0.2s;
+}
+
+.spending-row.deviates .spending-fill {
+  background: #d69a2d;
+}
+
+.spending-usual {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: #333;
+  border-radius: 1px;
+}
+
+.spending-note,
+.goal-row .progress-label {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.spending-row.deviates .spending-note strong {
+  color: #8a5a00;
+}
+
+.goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+/* Zlecenia stałe: jeden zwinięty wiersz. */
+.standing-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+
+.standing-title {
+  font-weight: 600;
+}
+
+.standing-meta {
+  font-size: 0.85rem;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+
+.standing-orders .entry-list {
+  margin-top: 0.25rem;
+}
+
+/* Wybór miesięcy w formularzu nowej pozycji. */
+.month-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem 0.5rem;
+}
+
+.month-picker .check {
+  font-size: 0.9rem;
+}
+
+.entry-form {
+  gap: 0.6rem;
+}

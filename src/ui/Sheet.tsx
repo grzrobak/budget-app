@@ -1,7 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
+interface Props {
+  title: string
+  onClose: () => void
+  /** Akcje w nagłówku panelu – na telefonie zawsze u góry, nad klawiaturą. */
+  actions?: ReactNode
+  children: ReactNode
+}
+
 /** Panel modalny (na telefonie wysuwany od dołu) oparty na <dialog>. Esc i tło zamykają. */
-export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export default function Sheet({ title, onClose, actions, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -20,7 +28,10 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
       }}
     >
       <div className="sheet-body">
-        <h2>{title}</h2>
+        <header className="sheet-header">
+          <h2>{title}</h2>
+          {actions && <div className="sheet-actions">{actions}</div>}
+        </header>
         {children}
       </div>
     </dialog>

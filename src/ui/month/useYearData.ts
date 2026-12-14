@@ -1,13 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
-import { repository, type CategoryInput, type EntryInput } from '../../data'
+import { repository, type CategoryInput, type EntryInput, type PlanRuleInput } from '../../data'
 import type { Grosze } from '../../domain/money'
-import type { Category, Entry, Group, Id, Month, MonthBudget } from '../../domain/types'
+import type {
+  Account,
+  Category,
+  Entry,
+  Goal,
+  Group,
+  Id,
+  Month,
+  MonthBudget,
+  Settings,
+  Snapshot,
+  Withdrawal,
+} from '../../domain/types'
 
 export interface YearData {
   categories: Category[]
   groups: Group[]
   entries: Entry[]
   budgets: MonthBudget[]
+  goals: Goal[]
+  accounts: Account[]
+  /** Stany kont z tego i poprzedniego roku (do prognoz celu salda). */
+  snapshots: Snapshot[]
+  /** Wypłaty z oszczędności z tego i poprzedniego roku. */
+  withdrawals: Withdrawal[]
+  settings: Settings
+  /** Wpisy poprzedniego roku – do „zwykle" (12 miesięcy wstecz). */
+  previousEntries: Entry[]
 }
 
 const replaceById = <T extends { id: string }>(list: T[], item: T): T[] =>
@@ -37,10 +58,45 @@ export function useYearData(year: number) {
       repository.listGroups(),
       repository.listEntries(year),
       repository.listMonthBudgets(year),
+      repository.listGoals(year),
+      repository.listAccounts(),
+      repository.listSnapshots(year - 1),
+      repository.listSnapshots(year),
+      repository.listWithdrawals(year - 1),
+      repository.listWithdrawals(year),
+      repository.getSettings(),
+      repository.listEntries(year - 1),
     ])
-      .then(([categories, groups, entries, budgets]) => {
-        if (!cancelled) setData({ categories, groups, entries, budgets })
-      })
+      .then(
+        ([
+          categories,
+          groups,
+          entries,
+          budgets,
+          goals,
+          accounts,
+          lastSnapshots,
+          snapshots,
+          lastWithdrawals,
+          withdrawals,
+          settings,
+          previousEntries,
+        ]) => {
+          if (cancelled) return
+          setData({
+            categories,
+            groups,
+            entries,
+            budgets,
+            goals,
+            accounts,
+            snapshots: [...lastSnapshots, ...snapshots],
+            withdrawals: [...lastWithdrawals, ...withdrawals],
+            settings,
+            previousEntries,
+          })
+        },
+      )
       .catch((e: unknown) => {
         if (!cancelled) setError(String(e))
       })
@@ -118,10 +174,34 @@ export function useYearData(year: number) {
     [run, year],
   )
 
+  const savePlanRule = useCallback(
+    (input: PlanRuleInput) =>
+      run(async () => {
+        const saved = await repository.savePlanRule(input)
+        return saved
+      }),
+    [run],
+  )
+
   const lastEntryBefore = useCallback(
     (categoryId: Id, month: Month) => repository.lastEntryBefore(categoryId, year, month),
     [year],
   )
 
-  return { data, error, saveEntry, saveEntries, deleteEntry, restoreEntry, saveCategory, saveBudget, lastEntryBefore }
+  /** Wczytuje wpisy dowolnego roku (np. następnego przy rozkładaniu różnicy celu). */
+  const loadEntries = useCallback((y: number) => repository.listEntries(y), [])
+
+  return {
+    data,
+    error,
+    saveEntry,
+    saveEntries,
+    deleteEntry,
+    restoreEntry,
+    saveCategory,
+    saveBudget,
+    savePlanRule,
+    lastEntryBefore,
+    loadEntries,
+  }
 }

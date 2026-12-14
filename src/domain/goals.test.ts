@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { goalProgress, maxGoalAmount } from './goals'
-import type { Goal } from './types'
+import { goalProgress, maxGoalAmount, planShortfall } from './goals'
+import type { Entry, Goal } from './types'
 
 const goal = (over: Partial<Goal> = {}): Goal => ({
   id: 'cel-1',
@@ -76,5 +76,47 @@ describe('maxGoalAmount – maksymalna kwota celu', () => {
     expect(maxGoalAmount(3000_00, 2500_00)).toBe(500_00)
     expect(maxGoalAmount(2500_00, 2500_00)).toBe(0)
     expect(maxGoalAmount(1000_00, 2500_00)).toBe(0)
+  })
+})
+
+describe('planShortfall – co zrobić z brakującą kwotą celu', () => {
+  const future: Pick<Entry, 'id' | 'categoryId' | 'year' | 'month' | 'amount'>[] = [
+    { id: 'e4', categoryId: 'cel', year: 2026, month: 4, amount: 1000_00 },
+    { id: 'e3', categoryId: 'cel', year: 2026, month: 3, amount: 1000_00 },
+    { id: 'e5', categoryId: 'cel', year: 2026, month: 5, amount: 1000_00 },
+  ]
+
+  it('odpuść – nic nie zmienia', () => {
+    expect(planShortfall('skip', 300_00, future)).toEqual({ changes: [], unassigned: 300_00 })
+  })
+
+  it('dołóż w następnym miesiącu – całość do najbliższego wpisu', () => {
+    expect(planShortfall('next', 300_00, future)).toEqual({
+      changes: [{ id: 'e3', categoryId: 'cel', year: 2026, month: 3, amount: 1300_00 }],
+      unassigned: 0,
+    })
+  })
+
+  it('rozłóż na resztę roku – po równo, reszta groszy na pierwsze wpisy', () => {
+    const plan = planShortfall('spread', 300_00, future)
+    expect(plan.changes.map((c) => [c.month, c.amount])).toEqual([
+      [3, 1100_00],
+      [4, 1100_00],
+      [5, 1100_00],
+    ])
+    expect(plan.unassigned).toBe(0)
+
+    // 301 groszy / 3 = 100 i 1 grosz reszty – pierwszy wpis dostaje o grosz więcej.
+    const withRest = planShortfall('spread', 301, future)
+    expect(withRest.changes.map((c) => c.amount)).toEqual([1000_00 + 101, 1000_00 + 100, 1000_00 + 100])
+  })
+
+  it('brak przyszłych wpisów – kwota nierozdzielona', () => {
+    expect(planShortfall('spread', 300_00, [])).toEqual({ changes: [], unassigned: 300_00 })
+  })
+
+  it('różnica ujemna lub zerowa – nic', () => {
+    expect(planShortfall('next', -100, future)).toEqual({ changes: [], unassigned: 0 })
+    expect(planShortfall('spread', 0, future)).toEqual({ changes: [], unassigned: 0 })
   })
 })
