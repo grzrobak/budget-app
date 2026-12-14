@@ -1,0 +1,40 @@
+{
+  "name": "budget-app",
+  "version": "0.1.0",
+  "description": "Planowanie rocznego budżetu domowego (PWA, PoC)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b",
+    "generate-icons": "pwa-assets-generator"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/grzrobak/budget-app.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/grzrobak/budget-app/issues"
+  },
+  "homepage": "https://github.com/grzrobak/budget-app#readme",
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

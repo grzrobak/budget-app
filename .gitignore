@@ -1,0 +1,19 @@
+# Dependencies & build
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.local
+
+# Prawdziwe dane finansowe – NIGDY nie commitujemy
+*.xlsx
+*.xls
+*.csv
+*.backup.json
+
+# Edytory / system
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
