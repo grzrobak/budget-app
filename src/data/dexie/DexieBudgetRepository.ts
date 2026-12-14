@@ -4,9 +4,13 @@ import type { Category, Entry, Id, Month, MonthBudget, Timestamp } from '../../d
 import {
   assertAmount,
   assertMonth,
+  type BackupData,
   type BudgetRepository,
   type CategoryInput,
   type EntryInput,
+  type MonthBudgetInput,
+  type MonthsDataCount,
+  type YearMonthKey,
 } from '../repository'
 import type { BudgetDatabase } from './db'
 
@@ -103,6 +107,70 @@ export class DexieBudgetRepository implements BudgetRepository {
       return budget
     })
   }
+
+  /** Wpisy i budżety z podanych miesięcy (wewnątrz bieżącej transakcji, jeśli jest). */
+  private async monthsData(months: readonly YearMonthKey[]) {
+    const keys = new Set(months.map(monthKey))
+    const years = [...new Set(months.map((m) => m.year))]
+    const entries = (await this.db.entries.where('year').anyOf(years).toArray()).filter((e) => keys.has(monthKey(e)))
+    const budgets = (await this.db.monthBudgets.where('year').anyOf(years).toArray()).filter((b) =>
+      keys.has(monthKey(b)),
+    )
+    return { entries, budgets }
+  }
+
+  async countMonthsData(months: readonly YearMonthKey[]): Promise<MonthsDataCount> {
+    const { entries, budgets } = await this.monthsData(months)
+    return { entries: entries.length, budgets: budgets.length }
+  }
+
+  async replaceMonths(
+    months: readonly YearMonthKey[],
+    entryInputs: readonly EntryInput[],
+    budgetInputs: readonly MonthBudgetInput[],
+  ) {
+    const keys = new Set(months.map(monthKey))
+    for (const x of [...entryInputs, ...budgetInputs]) {
+      assertMonth(x.month)
+      assertAmount(x.amount)
+      if (!keys.has(monthKey(x))) throw new RangeError(`Wpis spoza zastępowanych miesięcy: ${monthKey(x)}`)
+    }
+    return this.db.transaction('rw', this.db.entries, this.db.monthBudgets, async () => {
+      const old = await this.monthsData(months)
+      await this.db.entries.bulkDelete(old.entries.map((e) => e.id))
+      await this.db.monthBudgets.bulkDelete(old.budgets.map((b) => b.id))
+
+      const updatedAt = this.now()
+      const byKey = new Map<string, Entry>()
+      for (const input of entryInputs) {
+        const key = entryKey(input)
+        byKey.set(key, { ...input, id: byKey.get(key)?.id ?? this.newId(), updatedAt })
+      }
+      const budgetsByMonth = new Map<string, MonthBudget>()
+      for (const b of budgetInputs) {
+        const key = monthKey(b)
+        budgetsByMonth.set(key, { ...b, id: budgetsByMonth.get(key)?.id ?? this.newId(), updatedAt })
+      }
+      const entries = [...byKey.values()]
+      const budgets = [...budgetsByMonth.values()]
+      await this.db.entries.bulkAdd(entries)
+      await this.db.monthBudgets.bulkAdd(budgets)
+      return { deleted: { entries: old.entries.length, budgets: old.budgets.length }, entries, budgets }
+    })
+  }
+
+  async exportAll(): Promise<BackupData> {
+    return this.db.transaction('r', this.db.categories, this.db.entries, this.db.monthBudgets, async () => ({
+      format: 'budget-app-backup' as const,
+      version: 1 as const,
+      exportedAt: new Date(this.now()).toISOString(),
+      categories: await this.db.categories.orderBy('order').toArray(),
+      entries: await this.db.entries.toArray(),
+      monthBudgets: await this.db.monthBudgets.toArray(),
+    }))
+  }
 }
 
 const entryKey = (e: Pick<Entry, 'categoryId' | 'year' | 'month'>) => `${e.categoryId}|${e.year}|${e.month}`
+
+const monthKey = (x: YearMonthKey) => `${x.year}-${x.month}`

@@ -144,6 +144,81 @@ describe('DexieBudgetRepository – lastEntryBefore', () => {
   })
 })
 
+describe('DexieBudgetRepository – zastępowanie miesięcy', () => {
+  async function seed() {
+    await repo.upsertEntries([
+      cell({ month: 3 }),
+      cell({ month: 3, categoryId: 'cat-2' }),
+      cell({ month: 4 }),
+      cell({ year: 2025, month: 3 }),
+    ])
+    await repo.setMonthBudget(2026, 3, 500000)
+    await repo.setMonthBudget(2026, 4, 500000)
+    await repo.setMonthBudget(2025, 3, 400000)
+  }
+
+  it('countMonthsData liczy tylko wskazane miesiące', async () => {
+    await seed()
+    expect(await repo.countMonthsData([{ year: 2026, month: 3 }])).toEqual({ entries: 2, budgets: 1 })
+    expect(await repo.countMonthsData([{ year: 2026, month: 3 }, { year: 2025, month: 3 }])).toEqual({ entries: 3, budgets: 2 })
+    expect(await repo.countMonthsData([])).toEqual({ entries: 0, budgets: 0 })
+  })
+
+  it('replaceMonths usuwa i zapisuje tylko w podanych miesiącach', async () => {
+    await seed()
+    const cat = await repo.saveCategory({ name: 'x', kind: 'tracker', defaultAmount: 0, order: 1, archived: false })
+    const result = await repo.replaceMonths(
+      [{ year: 2026, month: 3 }],
+      [cell({ month: 3, categoryId: 'cat-3', amount: 777 })],
+      [{ year: 2026, month: 3, amount: 450000 }],
+    )
+    expect(result.deleted).toEqual({ entries: 2, budgets: 1 })
+    expect((await repo.listEntries(2026)).map((e) => [e.categoryId, e.month, e.amount]).sort()).toEqual([
+      ['cat-1', 4, 12000],
+      ['cat-3', 3, 777],
+    ])
+    expect(await repo.listEntries(2025)).toHaveLength(1)
+    expect((await repo.listMonthBudgets(2026)).map((b) => [b.month, b.amount])).toEqual([
+      [3, 450000],
+      [4, 500000],
+    ])
+    expect(await repo.listCategories()).toEqual([cat])
+  })
+
+  it('replaceMonths odrzuca wpis spoza zastępowanych miesięcy i niczego nie zmienia', async () => {
+    await seed()
+    await expect(repo.replaceMonths([{ year: 2026, month: 3 }], [cell({ month: 4 })], [])).rejects.toThrow(RangeError)
+    expect(await repo.countMonthsData([{ year: 2026, month: 3 }])).toEqual({ entries: 2, budgets: 1 })
+  })
+
+  it('replaceMonths jest atomowe – błąd zapisu cofa usunięcie', async () => {
+    await seed()
+    // Dwa razy ten sam klucz z różnych źródeł: zapis duplikatu w bulkAdd nie przejdzie przez unikalny indeks.
+    const bad = { ...cell({ month: 3 }), id: 'x', updatedAt: 0 }
+    const original = db.entries.bulkAdd.bind(db.entries)
+    db.entries.bulkAdd = (async (items: unknown[]) => original([...(items as typeof bad[]), bad, { ...bad, id: 'y' }])) as typeof db.entries.bulkAdd
+    await expect(repo.replaceMonths([{ year: 2026, month: 3 }], [cell({ month: 3 })], [])).rejects.toThrow()
+    db.entries.bulkAdd = original
+    expect(await repo.countMonthsData([{ year: 2026, month: 3 }])).toEqual({ entries: 2, budgets: 1 })
+  })
+})
+
+describe('DexieBudgetRepository – kopia zapasowa', () => {
+  it('exportAll zwraca wszystkie dane', async () => {
+    const cat = await repo.saveCategory({ name: 'x', kind: 'tracker', defaultAmount: 0, order: 1, archived: false })
+    const entry = await repo.upsertEntry(cell({ categoryId: cat.id }))
+    const budget = await repo.setMonthBudget(2026, 3, 500000)
+    expect(await repo.exportAll()).toEqual({
+      format: 'budget-app-backup',
+      version: 1,
+      exportedAt: new Date(1000).toISOString(),
+      categories: [cat],
+      entries: [entry],
+      monthBudgets: [budget],
+    })
+  })
+})
+
 describe('DexieBudgetRepository – budżet miesięczny', () => {
   it('ustawia i nadpisuje budżet miesiąca, zachowując id', async () => {
     const first = await repo.setMonthBudget(2026, 3, 500000)

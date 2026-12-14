@@ -269,7 +269,7 @@ describe('applyImport + compareWithSheet', () => {
   async function importAndCompare(plan: ImportPlan) {
     const db = new BudgetDatabase(`import-${Math.random()}`)
     const repo = new DexieBudgetRepository(db)
-    const result = await applyImport(plan, repo)
+    const result = await applyImport(plan, repo, 'replace')
     const categories = await repo.listCategories()
     const entries = (await Promise.all(result.years.map((y) => repo.listEntries(y)))).flat()
     const budgets = (await Promise.all(result.years.map((y) => repo.listMonthBudgets(y)))).flat()
@@ -280,7 +280,14 @@ describe('applyImport + compareWithSheet', () => {
 
   it('zapisuje dane i pokazuje tylko faktyczne różnice względem arkusza', async () => {
     const { result, report } = await importAndCompare(buildImportPlan(parsed))
-    expect(result).toMatchObject({ categoriesCreated: 11, categoriesUpdated: 0, years: [2021, 2025, 2026] })
+    expect(result).toMatchObject({
+      mode: 'replace',
+      categoriesCreated: 11,
+      categoriesUpdated: 0,
+      categoriesKept: 0,
+      deleted: { entries: 0, budgets: 0 },
+      years: [2021, 2025, 2026],
+    })
     // 2026: 5 + 5 + 2, 2021: 3 × 2, 2025: 2 × 4
     expect(report.compared).toBe(26)
     // Luty 2026: arkusz ma ręcznie wpisane 2 200,00, my liczymy 1200 − 50,50 + 1000 + 0 = 2 149,50.
@@ -308,15 +315,105 @@ describe('applyImport + compareWithSheet', () => {
     ])
   })
 
-  it('ponowny import nie dubluje danych', async () => {
+  it.each(['append', 'replace'] as const)('ponowny import (%s) nie dubluje danych', async (mode) => {
     const db = new BudgetDatabase(`reimport-${Math.random()}`)
     const repo = new DexieBudgetRepository(db)
     const plan = buildImportPlan(parsed)
-    await applyImport(plan, repo)
-    const again = await applyImport(plan, repo)
-    expect(again).toMatchObject({ categoriesCreated: 0, categoriesUpdated: 11 })
+    await applyImport(plan, repo, mode)
+    const again = await applyImport(plan, repo, mode)
+    expect(again).toMatchObject(
+      mode === 'append' ? { categoriesCreated: 0, categoriesUpdated: 11 } : { categoriesCreated: 0, categoriesKept: 11 },
+    )
     expect(await repo.listCategories()).toHaveLength(11)
     expect(await repo.listEntries(2026)).toHaveLength(plan.entries.filter((e) => e.year === 2026).length)
+    await db.delete()
+  })
+})
+
+describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
+  it('plan zawiera wszystkie miesiące z wybranych arkuszy', () => {
+    expect(buildImportPlan(parsed).months.map((m) => `${m.year}-${m.month}`)).toEqual([
+      '2021-1',
+      '2021-2',
+      '2021-3',
+      '2025-5',
+      '2025-6',
+      '2026-1',
+      '2026-2',
+      '2026-3',
+    ])
+    expect(buildImportPlan([byName('2025')]).months).toEqual([
+      { year: 2025, month: 5 },
+      { year: 2025, month: 6 },
+    ])
+  })
+
+  async function seeded() {
+    const db = new BudgetDatabase(`replace-${Math.random()}`)
+    let clock = 1000
+    const repo = new DexieBudgetRepository(db, { now: () => clock++ })
+    // Istniejące dane użytkownika (zmyślone).
+    const czynsz = await repo.saveCategory({ name: 'Czynsz', kind: 'expense', group: 'savings', defaultAmount: 99900, order: 50, archived: false })
+    const parking = await repo.saveCategory({ name: 'parking', kind: 'expense', group: 'regular', defaultAmount: 5000, order: 51, archived: false })
+    const e = (categoryId: string, year: number, month: number, amount: number) =>
+      ({ categoryId, year, month, amount, paid: false, method: null, note: 'ręcznie' }) as const
+    await repo.upsertEntries([
+      e(parking.id, 2026, 2, 5000), // importowany miesiąc → zniknie
+      e(czynsz.id, 2026, 2, 1), // importowany miesiąc → zastąpiony
+      e(parking.id, 2026, 12, 5000), // nieimportowany → zostaje
+      e(czynsz.id, 2025, 1, 2), // nieimportowany (arkusz 2025 to maj–cze) → zostaje
+    ])
+    await repo.setMonthBudget(2026, 2, 1) // importowany → zastąpiony
+    await repo.setMonthBudget(2026, 12, 4500) // nieimportowany → zostaje
+    return { db, repo, czynsz, parking }
+  }
+
+  it('liczy dane do usunięcia tylko w importowanych miesiącach', async () => {
+    const { db, repo } = await seeded()
+    expect(await repo.countMonthsData(buildImportPlan(parsed).months)).toEqual({ entries: 2, budgets: 1 })
+    await db.delete()
+  })
+
+  it('czyści tylko importowane miesiące i nie rusza istniejących kategorii', async () => {
+    const { db, repo, czynsz, parking } = await seeded()
+    const plan = buildImportPlan(parsed)
+    // Zmiany w podglądzie: dotyczą tylko nowych kategorii.
+    plan.categories.find((c) => c.key === 'expense:czynsz')!.group = 'business'
+    plan.categories.find((c) => c.key === 'expense:prąd')!.group = 'business'
+
+    const result = await applyImport(plan, repo, 'replace')
+    expect(result).toMatchObject({ categoriesCreated: 10, categoriesKept: 1, categoriesUpdated: 0, deleted: { entries: 2, budgets: 1 } })
+
+    const categories = await repo.listCategories()
+    // Istniejące kategorie bez zmian (także updatedAt), także te spoza pliku.
+    expect(categories.find((c) => c.id === czynsz.id)).toEqual(czynsz)
+    expect(categories.find((c) => c.id === parking.id)).toEqual(parking)
+    // Nowe – z ustawieniami z podglądu.
+    expect(categories.find((c) => c.name === 'prąd')).toMatchObject({ kind: 'expense', group: 'business' })
+
+    const entries2026 = await repo.listEntries(2026)
+    // Luty: tylko dane z pliku; czynsz zapisany pod istniejącą kategorią.
+    const feb = entries2026.filter((x) => x.month === 2)
+    expect(feb.some((x) => x.categoryId === parking.id)).toBe(false)
+    expect(feb.find((x) => x.categoryId === czynsz.id)).toMatchObject({ amount: 120000, note: '' })
+    expect(feb).toHaveLength(plan.entries.filter((x) => x.year === 2026 && x.month === 2).length)
+    // Nieimportowane miesiące nietknięte.
+    expect(entries2026.filter((x) => x.month === 12).map((x) => [x.categoryId, x.amount])).toEqual([[parking.id, 5000]])
+    expect((await repo.listEntries(2025)).filter((x) => x.month === 1).map((x) => x.amount)).toEqual([2])
+    expect((await repo.listMonthBudgets(2026)).map((b) => [b.month, b.amount])).toEqual([
+      [1, 500000],
+      [2, 500000],
+      [3, 400000],
+      [12, 4500],
+    ])
+    await db.delete()
+  })
+
+  it('„Dodaj do istniejących” zostawia ręczne wpisy w importowanych miesiącach', async () => {
+    const { db, repo, parking } = await seeded()
+    const result = await applyImport(buildImportPlan(parsed), repo, 'append')
+    expect(result.deleted).toBeNull()
+    expect((await repo.listEntries(2026)).some((x) => x.categoryId === parking.id && x.month === 2)).toBe(true)
     await db.delete()
   })
 })

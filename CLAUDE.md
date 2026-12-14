@@ -29,6 +29,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
   - Zmiana schematu = nowa `version()` w `src/data/dexie/db.ts`, nigdy edycja istniejącej.
   - Usuwanie wpisu nie pyta o potwierdzenie – UI pokazuje powiadomienie z „Cofnij” (`restoreEntry` przywraca ten sam id).
+  - `exportAll()` – kopia zapasowa całej bazy (`BackupData`, format `budget-app-backup` v1); pobierana jako `budzet-RRRR-MM-DD-GGMM.backup.json` (`src/ui/download.ts`). Importu kopii jeszcze nie ma.
 - `src/import/legacy-sheet/` – „Import z arkusza (format własny)”, w Ustawieniach. **To narzędzie migracyjne dla jednego, konkretnego pliku** (dotychczasowy arkusz właściciela, z jego układem wierszy, etykiet i formuł), a nie ogólny import xlsx ani ścieżka startowa produktu. Nie rozbudowujemy go pod inne układy arkuszy.
   - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/ui/settings/SettingsScreen.tsx`. SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
   - SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm. Plik jest czytany wyłącznie w przeglądarce.
@@ -37,7 +38,9 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `formula.ts` – analiza formuły „Zostaje” (SUM, +, −): przychód odejmowany albo spoza SUM → wpis z `includeInBalance = false`
   - notatki przy pustej kwocie nie tworzą wpisu, ale trafiają do raportu „pominięte notatki”
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy
-  - `apply.ts` – zapis przez `BudgetRepository`; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
+  - `apply.ts` – zapis przez `BudgetRepository` w jednym z dwóch trybów; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
+    - „Zastąp dane z importowanych miesięcy” (domyślny): potwierdzenie z liczbą danych do usunięcia → pobranie kopii zapasowej JSON (`exportAll`) → `replaceMonths` w jednej transakcji usuwa wpisy i budżety ze wszystkich miesięcy wybranych arkuszy i zapisuje import. Istniejące kategorie są łączone po nazwie i **nie są zmieniane**; nowe dostają ustawienia z podglądu.
+    - „Dodaj do istniejących”: upsert; ręczne wpisy zostają (walidacja może pokazać różnice), dopasowane kategorie dostają ustawienia z podglądu.
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
 - `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`YearPreview`), „Ustawienia” (`settings/`, stamtąd narzędzia takie jak import z arkusza)
   - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast

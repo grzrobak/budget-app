@@ -1,9 +1,12 @@
-import { useMemo, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { read } from 'xlsx'
 import { repository } from '../../data'
 import { formatPLN } from '../../domain/money'
 import type { ExpenseGroup } from '../../domain/types'
-import { applyImport, type ImportResult } from './apply'
+import type { MonthsDataCount } from '../../data/repository'
+import { backupFileName, downloadJson } from '../../ui/download'
+import { applyImport, type ImportMode, type ImportResult } from './apply'
+import { nameKey } from './cells'
 import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
 import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan, type SkippedNoteDraft } from './plan'
 import { compareWithSheet, FIELD_LABELS, type ValidationReport } from './validate'
@@ -32,12 +35,25 @@ export default function LegacySheetImportScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
+  const [mode, setMode] = useState<ImportMode>('replace')
+  /** Potwierdzenie trybu „zastąp”: ile danych zostanie usuniętych. */
+  const [confirm, setConfirm] = useState<MonthsDataCount | null>(null)
+  /** Klucze (rodzaj:nazwa) kategorii, które już są w bazie. */
+  const [existingKeys, setExistingKeys] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    repository
+      .listCategories()
+      .then((cats) => setExistingKeys(new Set(cats.map((c) => `${c.kind}:${nameKey(c.name)}`))))
+      .catch((e: unknown) => setError(String(e)))
+  }, [done])
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     setError(null)
     setDone(null)
+    setConfirm(null)
     setWinners({})
     setOverrides({})
     try {
@@ -72,11 +88,26 @@ export default function LegacySheetImportScreen() {
   const override = (key: string, change: Override) =>
     setOverrides((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }))
 
+  /** „Importuj”: w trybie „zastąp” najpierw potwierdzenie z liczbą danych do usunięcia. */
+  async function onImportClick() {
+    setError(null)
+    if (mode === 'append') return runImport()
+    try {
+      setConfirm(await repository.countMonthsData(plan.months))
+    } catch (err) {
+      setError(`Nie udało się policzyć danych do usunięcia: ${String(err)}`)
+    }
+  }
+
   async function runImport() {
     setBusy(true)
     setError(null)
     try {
-      const result = await applyImport(plan, repository)
+      if (mode === 'replace') {
+        // Kopia zapasowa całej bazy przed usunięciem czegokolwiek; błąd przerywa import.
+        downloadJson(backupFileName(), await repository.exportAll())
+      }
+      const result = await applyImport(plan, repository, mode)
       const categories = await repository.listCategories()
       const entries = (await Promise.all(result.years.map((y) => repository.listEntries(y)))).flat()
       const budgets = (await Promise.all(result.years.map((y) => repository.listMonthBudgets(y)))).flat()
@@ -89,8 +120,12 @@ export default function LegacySheetImportScreen() {
       setError(`Import nie powiódł się: ${String(err)}`)
     } finally {
       setBusy(false)
+      setConfirm(null)
     }
   }
+
+  /** W trybie „zastąp” istniejące kategorie zostają bez zmian – ich ustawień nie edytujemy w podglądzie. */
+  const locked = (c: CategoryDraft) => mode === 'replace' && existingKeys.has(c.key)
 
   const expenses = plan.categories.filter((c) => c.kind === 'expense')
   const incomes = plan.categories.filter((c) => c.kind === 'income')
@@ -181,9 +216,17 @@ export default function LegacySheetImportScreen() {
               <tbody>
                 {expenses.map((c) => (
                   <tr key={c.key}>
-                    <th scope="row">{c.name}</th>
+                    <th scope="row">
+                      {c.name}
+                      {existingKeys.has(c.key) && <small className="hint"> (istnieje)</small>}
+                    </th>
                     <td>
-                      <select value={c.group ?? 'regular'} onChange={(e) => override(c.key, { group: e.target.value as ExpenseGroup })}>
+                      <select
+                        value={c.group ?? 'regular'}
+                        disabled={locked(c)}
+                        title={locked(c) ? 'Kategoria już istnieje – jej ustawienia zostaną bez zmian' : undefined}
+                        onChange={(e) => override(c.key, { group: e.target.value as ExpenseGroup })}
+                      >
                         {(Object.keys(GROUP_LABELS) as ExpenseGroup[]).map((g) => (
                           <option key={g} value={g}>
                             {GROUP_LABELS[g]}
@@ -213,12 +256,16 @@ export default function LegacySheetImportScreen() {
               <tbody>
                 {incomes.map((c) => (
                   <tr key={c.key}>
-                    <th scope="row">{c.name}</th>
+                    <th scope="row">
+                      {c.name}
+                      {existingKeys.has(c.key) && <small className="hint"> (istnieje)</small>}
+                    </th>
                     <td>
                       <input
                         type="checkbox"
                         aria-label={`${c.name} wlicza się do bilansu`}
                         checked={c.includeInBalance ?? true}
+                        disabled={locked(c)}
                         onChange={(e) => override(c.key, { includeInBalance: e.target.checked })}
                       />
                     </td>
@@ -246,11 +293,55 @@ export default function LegacySheetImportScreen() {
             miesięcznych.
             {plan.entries.some((e) => e.includeInBalance === false) &&
               ` Przychody wyłączone z bilansu według formuły „Zostaje”: ${plan.entries.filter((e) => e.includeInBalance === false).length} wpisów.`}
-            {plan.skippedNotes.length > 0 && ` Notatki przy pustej kwocie (pokazane po imporcie): ${plan.skippedNotes.length}.`} Istniejące wpisy z tych samych miesięcy zostaną nadpisane.
+            {plan.skippedNotes.length > 0 && ` Notatki przy pustej kwocie (pokazane po imporcie): ${plan.skippedNotes.length}.`}
           </p>
-          <button className="primary" disabled={busy || chosen.length === 0} onClick={runImport}>
-            {busy ? 'Importowanie…' : 'Importuj'}
-          </button>
+
+          <fieldset className="choice import-mode">
+            <legend>Tryb importu</legend>
+            <label>
+              <input type="radio" name="import-mode" checked={mode === 'replace'} onChange={() => setMode('replace')} />
+              <span>
+                <strong>Zastąp dane z importowanych miesięcy</strong> (zalecane) – usuwa wszystkie wpisy i budżety z{' '}
+                {plan.months.length} miesięcy obecnych w wybranych arkuszach, potem importuje. Istniejące kategorie
+                zostają bez zmian.
+              </span>
+            </label>
+            <label>
+              <input type="radio" name="import-mode" checked={mode === 'append'} onChange={() => setMode('append')} />
+              <span>
+                <strong>Dodaj do istniejących</strong> – nadpisuje tylko te same pozycje w tych samych miesiącach; pozostałe
+                wpisy zostają, a dopasowane kategorie dostają ustawienia z podglądu.
+              </span>
+            </label>
+          </fieldset>
+          {mode === 'append' && (
+            <p className="warning">
+              Ręcznie dodane wpisy w importowanych miesiącach zostaną i wejdą do podsumowań, więc porównanie z arkuszem
+              może pokazać różnice, których w arkuszu nie ma.
+            </p>
+          )}
+
+          {confirm ? (
+            <div className="warning confirm" role="alertdialog" aria-label="Potwierdź zastąpienie danych">
+              <p>
+                Zostanie usuniętych <strong>{confirm.entries}</strong> wpisów i <strong>{confirm.budgets}</strong> budżetów
+                miesięcznych z <strong>{plan.months.length}</strong> miesięcy, a w ich miejsce trafią dane z pliku. Przed
+                usunięciem pobierze się kopia zapasowa całej bazy (plik JSON).
+              </p>
+              <div className="actions">
+                <button type="button" onClick={() => setConfirm(null)} disabled={busy}>
+                  Anuluj
+                </button>
+                <button type="button" className="primary" onClick={() => void runImport()} disabled={busy}>
+                  {busy ? 'Importowanie…' : 'Pobierz kopię i zastąp'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="primary" disabled={busy || chosen.length === 0} onClick={() => void onImportClick()}>
+              {busy ? 'Importowanie…' : 'Importuj'}
+            </button>
+          )}
         </>
       )}
 
@@ -264,8 +355,14 @@ function ImportReport({ done: { result, report, skippedNotes } }: { done: Done }
     <>
       <h3>Zaimportowano</h3>
       <p>
-        Kategorie: {result.categoriesCreated} nowych, {result.categoriesUpdated} zaktualizowanych. Wpisy: {result.entries}.
-        Budżety miesięczne: {result.budgets}. Lata: {result.years.join(', ')}.
+        {result.mode === 'replace'
+          ? `Tryb: zastąpiono dane z importowanych miesięcy (usunięto ${result.deleted?.entries ?? 0} wpisów i ${result.deleted?.budgets ?? 0} budżetów; kopia zapasowa pobrana). `
+          : 'Tryb: dodano do istniejących. '}
+        Kategorie: {result.categoriesCreated} nowych,{' '}
+        {result.mode === 'replace'
+          ? `${result.categoriesKept} istniejących bez zmian`
+          : `${result.categoriesUpdated} zaktualizowanych`}
+        . Wpisy: {result.entries}. Budżety miesięczne: {result.budgets}. Lata: {result.years.join(', ')}.
       </p>
       <h3>Porównanie z podsumowaniami arkusza</h3>
       <p>

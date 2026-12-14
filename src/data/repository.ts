@@ -7,6 +7,31 @@ export type CategoryInput = DistributiveOmit<Category, 'id' | 'updatedAt'> & { i
 /** Dane komórki (kategoria × miesiąc). Wpis jest identyfikowany przez (categoryId, year, month). */
 export type EntryInput = Omit<Entry, 'id' | 'updatedAt'>
 
+export interface YearMonthKey {
+  year: number
+  month: Month
+}
+
+export interface MonthBudgetInput extends YearMonthKey {
+  amount: Grosze
+}
+
+export interface MonthsDataCount {
+  entries: number
+  budgets: number
+}
+
+/** Pełna kopia danych (kopia zapasowa JSON). */
+export interface BackupData {
+  format: 'budget-app-backup'
+  version: 1
+  /** ISO 8601 */
+  exportedAt: string
+  categories: Category[]
+  entries: Entry[]
+  monthBudgets: MonthBudget[]
+}
+
 /**
  * Jedyny punkt dostępu UI do danych. UI nie woła Dexie bezpośrednio –
  * dzięki temu można podmienić/rozszerzyć implementację (np. o synchronizację z chmurą)
@@ -37,6 +62,21 @@ export interface BudgetRepository {
   listMonthBudgets(year: number): Promise<MonthBudget[]>
   /** Ustawia kwotę „budżet” dla miesiąca; id istniejącego rekordu się nie zmienia. */
   setMonthBudget(year: number, month: Month, amount: Grosze): Promise<MonthBudget>
+
+  /** Ile wpisów i budżetów jest zapisanych w podanych miesiącach. */
+  countMonthsData(months: readonly YearMonthKey[]): Promise<MonthsDataCount>
+  /**
+   * W jednej transakcji: usuwa wszystkie wpisy i budżety z podanych miesięcy, potem zapisuje nowe.
+   * Kategorii nie rusza. Nowe wpisy i budżety muszą należeć do podanych miesięcy.
+   */
+  replaceMonths(
+    months: readonly YearMonthKey[],
+    entries: readonly EntryInput[],
+    budgets: readonly MonthBudgetInput[],
+  ): Promise<{ deleted: MonthsDataCount; entries: Entry[]; budgets: MonthBudget[] }>
+
+  /** Wszystkie dane do kopii zapasowej JSON. */
+  exportAll(): Promise<BackupData>
 }
 
 export function assertMonth(month: Month): void {

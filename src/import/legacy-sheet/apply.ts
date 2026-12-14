@@ -1,13 +1,26 @@
-import type { BudgetRepository, CategoryInput } from '../../data/repository'
+import type { BudgetRepository, CategoryInput, MonthsDataCount } from '../../data/repository'
 import type { Category, Id } from '../../domain/types'
 import { nameKey } from './cells'
 import type { CategoryDraft, ImportPlan } from './plan'
 
+/**
+ * - `replace` – „Zastąp dane z importowanych miesięcy”: w jednej transakcji usuwa wpisy i budżety ze wszystkich
+ *   miesięcy wybranych arkuszy, potem zapisuje import. Istniejących kategorii nie zmienia.
+ * - `append` – „Dodaj do istniejących”: upsert wpisów i budżetów; dopasowane kategorie dostają ustawienia z podglądu.
+ */
+export type ImportMode = 'replace' | 'append'
+
 export interface ImportResult {
+  mode: ImportMode
   categoriesCreated: number
+  /** `append`: kategorie nadpisane ustawieniami z podglądu. */
   categoriesUpdated: number
+  /** `replace`: istniejące kategorie użyte bez zmian. */
+  categoriesKept: number
   entries: number
   budgets: number
+  /** `replace`: ile usunięto przed zapisem. */
+  deleted: MonthsDataCount | null
   years: number[]
 }
 
@@ -32,34 +45,47 @@ function toInput(draft: CategoryDraft, existing: Category | undefined): Category
 }
 
 /**
- * Zapisuje plan importu. Kategorie łączone są z istniejącymi po (rodzaj, nazwa);
- * wpisy i budżety są nadpisywane (upsert), więc ponowny import tego samego pliku niczego nie dubluje.
+ * Zapisuje plan importu. Kategorie łączone są z istniejącymi po (rodzaj, nazwa).
+ * Nowe kategorie powstają z ustawieniami z podglądu. Dalej zależnie od trybu – patrz `ImportMode`.
  */
-export async function applyImport(plan: ImportPlan, repo: BudgetRepository): Promise<ImportResult> {
+export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode: ImportMode): Promise<ImportResult> {
   const existing = new Map((await repo.listCategories()).map((c) => [existingKey(c), c]))
   const ids = new Map<string, Id>()
   let created = 0
   let updated = 0
+  let kept = 0
 
   for (const draft of plan.categories) {
     const match = existing.get(draft.key)
+    if (match && mode === 'replace') {
+      ids.set(draft.key, match.id)
+      kept++
+      continue
+    }
     const saved = await repo.saveCategory(toInput(draft, match))
     ids.set(draft.key, saved.id)
     if (match) updated++
     else created++
   }
 
-  await repo.upsertEntries(
-    plan.entries.map(({ categoryKey, ...e }) => ({ ...e, categoryId: ids.get(categoryKey)! })),
-  )
-  for (const b of plan.budgets) await repo.setMonthBudget(b.year, b.month, b.amount)
+  const entries = plan.entries.map(({ categoryKey, ...e }) => ({ ...e, categoryId: ids.get(categoryKey)! }))
+  let deleted: MonthsDataCount | null = null
+  if (mode === 'replace') {
+    deleted = (await repo.replaceMonths(plan.months, entries, plan.budgets)).deleted
+  } else {
+    await repo.upsertEntries(entries)
+    for (const b of plan.budgets) await repo.setMonthBudget(b.year, b.month, b.amount)
+  }
 
-  const years = [...new Set([...plan.entries, ...plan.budgets].map((x) => x.year))].sort((a, b) => a - b)
+  const years = [...new Set(plan.months.map((m) => m.year))].sort((a, b) => a - b)
   return {
+    mode,
     categoriesCreated: created,
     categoriesUpdated: updated,
+    categoriesKept: kept,
     entries: plan.entries.length,
     budgets: plan.budgets.length,
+    deleted,
     years,
   }
 }

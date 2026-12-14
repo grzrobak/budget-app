@@ -36,6 +36,8 @@ export interface ReferenceDraft extends SheetReference {
 }
 
 export interface ImportPlan {
+  /** Wszystkie (rok, miesiąc) z wybranych arkuszy – w trybie „zastąp” ich dane są czyszczone. */
+  months: YearMonth[]
   categories: CategoryDraft[]
   entries: EntryDraft[]
   budgets: ParsedBudget[]
@@ -159,7 +161,15 @@ export function buildImportPlan(
     s.skippedNotes.filter((n) => owns(s, n)).map((n) => ({ ...n, sheetName: s.name })),
   )
 
+  const months = [...owner.keys()]
+    .sort()
+    .map((key) => {
+      const [year, month] = key.split('-').map(Number)
+      return { year: year!, month: month! }
+    })
+
   return {
+    months,
     categories: [...drafts.values()],
     entries: [...entries.values()],
     budgets,

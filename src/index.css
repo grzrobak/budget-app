@@ -575,3 +575,25 @@ button.danger {
 button.back {
   margin-bottom: 0.75rem;
 }
+
+/* ---------- Import: tryb i potwierdzenie ---------- */
+
+.import-mode {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 1rem 0 0.5rem;
+}
+
+.import-mode label {
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.import-mode input {
+  margin-top: 0.2rem;
+  flex: none;
+}
+
+.confirm .actions {
+  justify-content: flex-start;
+}
