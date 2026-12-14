@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EntryInput } from '../../data'
 import {
   addableCategories,
@@ -9,6 +9,7 @@ import {
   standingOrdersToMark,
   togglePaid,
   trackerRows,
+  undoableEntries,
   type MonthRow,
 } from '../../domain/monthView'
 import { monthSummary, paidProgress } from '../../domain/summary'
@@ -33,6 +34,11 @@ export default function MonthScreen() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState<ToastData | null>(null)
+  // Najnowsze wpisy – „Cofnij” sprawdza, czy coś zmieniło się od operacji zbiorczej.
+  const entriesRef = useRef<Entry[]>([])
+  useEffect(() => {
+    entriesRef.current = data?.entries ?? []
+  }, [data])
 
   const showToast = (message: string, onUndo?: () => void) => setToast({ id: Date.now(), message, onUndo })
   const dismissToast = useCallback(() => setToast(null), [])
@@ -71,9 +77,19 @@ export default function MonthScreen() {
   async function markStandingOrders() {
     if (!view) return
     const before = view.standingOrders
-    await saveEntries(before.map((e) => ({ ...toInput(e), paid: true })))
+    const after = await saveEntries(before.map((e) => ({ ...toInput(e), paid: true })))
     const n = before.length
-    showToast(`Odhaczono ${n} ${pluralPl(n, 'zlecenie', 'zlecenia', 'zleceń')}`, () => void saveEntries(before.map(toInput)))
+    showToast(`Odhaczono ${n} ${pluralPl(n, 'zlecenie', 'zlecenia', 'zleceń')}`, () => void undoMark(before, after))
+  }
+
+  async function undoMark(before: Entry[], after: Entry[]) {
+    const { restore, skipped } = undoableEntries(before, after, entriesRef.current)
+    if (restore.length > 0) await saveEntries(restore.map(toInput))
+    if (skipped > 0) {
+      showToast(
+        `Cofnięto ${restore.length}, pominięto ${skipped} ${pluralPl(skipped, 'wpis zmieniony', 'wpisy zmienione', 'wpisów zmienionych')} w międzyczasie`,
+      )
+    }
   }
 
   return (

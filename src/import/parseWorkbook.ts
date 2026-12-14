@@ -3,6 +3,7 @@ import type { Grosze } from '../domain/money'
 import type { MonthSummary } from '../domain/summary'
 import type { Month, PaymentMethod } from '../domain/types'
 import { labelKey, parseAmountCell, parseStatus, type CellValue } from './cells'
+import { cellKey, formulaCoefficients } from './formula'
 
 export type RowKind = 'expense' | 'income' | 'tracker'
 
@@ -24,6 +25,17 @@ export interface ParsedCell extends YearMonth {
   paid: boolean
   method: PaymentMethod | null
   note: string
+  /** Tylko przychody: `false`, gdy formuła „Zostaje” w tym miesiącu pomija ten wiersz; `null` = jak w kategorii. */
+  includeInBalance: boolean | null
+}
+
+/** Status/notatka przy pustej kwocie – wpis nie powstaje, ale tekst pokazujemy w raporcie. */
+export interface SkippedNote extends YearMonth {
+  kind: RowKind
+  rowName: string
+  /** Adres komórki statusu/notatki, np. „E16”. */
+  address: string
+  text: string
 }
 
 export interface ParsedRow {
@@ -49,6 +61,7 @@ export interface ParsedSheet {
   rows: ParsedRow[]
   budgets: ParsedBudget[]
   references: SheetReference[]
+  skippedNotes: SkippedNote[]
   warnings: string[]
 }
 
@@ -112,7 +125,7 @@ export interface ParseOptions {
 }
 
 export function parseSheet(name: string, ws: WorkSheet, { today }: ParseOptions): ParsedSheet {
-  const result: ParsedSheet = { name, months: [], rows: [], budgets: [], references: [], warnings: [] }
+  const result: ParsedSheet = { name, months: [], rows: [], budgets: [], references: [], skippedNotes: [], warnings: [] }
   const ref = ws['!ref']
   if (!ref) {
     result.warnings.push('Arkusz jest pusty.')
@@ -167,13 +180,29 @@ export function parseSheet(name: string, ws: WorkSheet, { today }: ParseOptions)
         continue
       }
       if (amount === null) {
-        if (status.note || status.paid) {
-          warn(`Komórka ${addr}: pusta kwota ze statusem/notatką „${textAt(ws, r, m.amountCol + 1)}” – pominięta.`)
+        const text = textAt(ws, r, m.amountCol + 1)
+        if (text) {
+          result.skippedNotes.push({
+            kind,
+            rowName: textAt(ws, r, 0),
+            year: m.year,
+            month: m.month,
+            address: utils.encode_cell({ r, c: m.amountCol + 1 }),
+            text,
+          })
         }
         continue
       }
       const paid = status.paid || (kind !== 'tracker' && amount !== 0 && isPast(m, today))
-      cells.push({ year: m.year, month: m.month, amount, paid, method: status.method, note: status.note })
+      cells.push({
+        year: m.year,
+        month: m.month,
+        amount,
+        paid,
+        method: status.method,
+        note: status.note,
+        includeInBalance: null,
+      })
     }
     return cells
   }
@@ -238,11 +267,58 @@ export function parseSheet(name: string, ws: WorkSheet, { today }: ParseOptions)
   }
   result.references = [...refs.values()]
 
+  applyBalanceFormula(ws, result, labelRows.get('zostaje'))
+
   for (let i = 1; i <= range.e.r; i++) {
     if (!assigned.has(i) && !isEmpty(i)) warn(`Wiersz ${i + 1} („${textAt(ws, i, 0)}”) poza rozpoznanymi sekcjami – pominięty.`)
   }
 
   return result
+}
+
+/**
+ * Formuła „Zostaje” w każdym miesiącu mówi, które przychody naprawdę wliczały się do bilansu.
+ * Przychód odejmowany w formule (np. „=SUM(L41:L46)-L42”) albo spoza zakresu SUM → includeInBalance = false.
+ * Gdy formuła nie odwołuje się wprost do żadnego przychodu albo jest zbyt złożona – nic nie zmieniamy.
+ */
+function applyBalanceFormula(ws: WorkSheet, sheet: ParsedSheet, zostajeRow: number | undefined) {
+  if (zostajeRow === undefined) return
+  const incomes = sheet.rows.filter((r) => r.kind === 'income')
+  if (incomes.length === 0) return
+  const noIncomeRefs: string[] = []
+  const unsupported: string[] = []
+
+  for (const m of sheet.months) {
+    const cell = cellAt(ws, zostajeRow, m.amountCol)
+    if (!cell?.f) continue
+    const addr = utils.encode_cell({ r: zostajeRow, c: m.amountCol })
+    const coeffs = formulaCoefficients(cell.f)
+    if (!coeffs) {
+      unsupported.push(addr)
+      continue
+    }
+    const coeff = (row: ParsedRow) => coeffs.get(cellKey(m.amountCol, row.rowNumber - 1)) ?? 0
+    if (!incomes.some((row) => coeff(row) > 0)) {
+      noIncomeRefs.push(addr)
+      continue
+    }
+    for (const row of incomes) {
+      if (coeff(row) > 0) continue
+      const c = row.cells.find((x) => x.year === m.year && x.month === m.month)
+      if (c) c.includeInBalance = false
+    }
+  }
+
+  if (unsupported.length > 0) {
+    sheet.warnings.push(
+      `Nie udało się przeanalizować formuły „Zostaje” (${unsupported.join(', ')}) – wliczanie przychodów jak w kategorii.`,
+    )
+  }
+  if (noIncomeRefs.length > 0) {
+    sheet.warnings.push(
+      `Formuła „Zostaje” nie odwołuje się wprost do przychodów (${noIncomeRefs.join(', ')}) – wliczanie przychodów jak w kategorii.`,
+    )
+  }
 }
 
 function labelName(label: Label): string {

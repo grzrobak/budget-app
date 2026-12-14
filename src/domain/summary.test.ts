@@ -84,6 +84,24 @@ describe('monthSummary', () => {
     expect(bez800).toEqual(monthSummary(march, categories, 500000))
   })
 
+  it('includeInBalance wpisu ma pierwszeństwo przed kategorią', () => {
+    const base = monthSummary(march, categories, 500000)
+    // Pensja B (4 000,00) wyłączona na poziomie wpisu → przychody wliczane 8 000,00
+    const bezPensjiB = march.map((e) => (e.categoryId === 'pensjaB' ? { ...e, includeInBalance: false } : e))
+    expect(monthSummary(bezPensjiB, categories, 500000)).toMatchObject({
+      dochod: base.dochod - 400000,
+      zostaje: base.zostaje - 400000,
+      nadwyzka: base.nadwyzka - 400000,
+      koszty: base.koszty,
+    })
+    // 800+ (kategoria: nie wliczany) włączony na poziomie wpisu → +800,00
+    const z800 = march.map((e) => (e.categoryId === '800plus' ? { ...e, includeInBalance: true } : e))
+    expect(monthSummary(z800, categories, 500000).zostaje).toBe(base.zostaje + 80000)
+    // null = jak w kategorii
+    const nulle = march.map((e) => ({ ...e, includeInBalance: null }))
+    expect(monthSummary(nulle, categories, 500000)).toEqual(base)
+  })
+
   it('trackery nie wpływają na wynik', () => {
     const bezTrackera = monthSummary(march.filter((e) => e.categoryId !== 'hipoteka'), categories, 500000)
     expect(bezTrackera).toEqual(monthSummary(march, categories, 500000))

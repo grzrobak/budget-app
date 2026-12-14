@@ -1,5 +1,5 @@
 import type { Grosze } from './money'
-import type { Category, Entry, Id, MonthBudget } from './types'
+import { incomeIncluded, type Category, type Entry, type Id, type MonthBudget } from './types'
 
 export interface MonthSummary {
   /** Suma wszystkich wydatków. */
@@ -39,6 +39,7 @@ const byId = (categories: readonly Category[]): Map<Id, Category> =>
 /**
  * Podsumowanie jednego miesiąca. `entries` to wpisy tego miesiąca.
  * Trackery nie wpływają na wynik. Wpisy kategorii nieobecnych na liście są pomijane.
+ * Przychód wlicza się do bilansu według `includeInBalance` wpisu, a gdy go nie ma – według kategorii.
  * Kategorie zarchiwizowane liczą się normalnie – archiwizacja nie zmienia historii.
  */
 export function monthSummary(
@@ -60,7 +61,7 @@ export function monthSummary(
       if (category.group === 'regular') kosztyBezOszczedzania += entry.amount
       if (category.group === 'business') dzialalnosc += entry.amount
     } else if (category.kind === 'income') {
-      if (category.includeInBalance) przychodyWliczane += entry.amount
+      if (incomeIncluded(entry, category)) przychodyWliczane += entry.amount
     }
   }
 

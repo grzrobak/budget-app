@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { CategoryInput, EntryInput } from '../../data'
 import { formatPLN, parsePLN, toInputValue } from '../../domain/money'
 import type { MonthRow } from '../../domain/monthView'
-import type { Category, PaymentMethod } from '../../domain/types'
+import { incomeIncluded, type Category, type PaymentMethod } from '../../domain/types'
 import Sheet from '../Sheet'
 
 interface Props {
@@ -20,6 +20,8 @@ export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, 
   const [paid, setPaid] = useState(entry.paid)
   const [method, setMethod] = useState<PaymentMethod | null>(entry.method)
   const [note, setNote] = useState(entry.note)
+  const categoryIncludes = category.kind === 'income' ? category.includeInBalance : null
+  const [included, setIncluded] = useState(category.kind === 'income' ? incomeIncluded(entry, category) : true)
   const [busy, setBusy] = useState(false)
 
   const amount = parsePLN(amountText)
@@ -31,7 +33,9 @@ export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, 
     setBusy(true)
     try {
       const { id: _id, updatedAt: _u, ...rest } = entry
-      await onSaveEntry({ ...rest, amount, paid, method, note: note.trim() })
+      // Wartość równa ustawieniu kategorii = null, żeby wpis dalej szedł za kategorią.
+      const includeInBalance = categoryIncludes === null || included === categoryIncludes ? null : included
+      await onSaveEntry({ ...rest, amount, paid, method, note: note.trim(), includeInBalance })
       onClose()
     } finally {
       setBusy(false)
@@ -71,6 +75,14 @@ export default function EditEntrySheet({ row: { entry, category }, onSaveEntry, 
               <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
               {category.kind === 'income' ? 'Otrzymane' : 'Zapłacone'}
             </label>
+
+            {category.kind === 'income' && (
+              <label className="check">
+                <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} />
+                Wliczaj do bilansu
+                {included !== category.includeInBalance && <small className="hint">(inaczej niż w kategorii)</small>}
+              </label>
+            )}
 
             <fieldset className="choice">
               <legend>Sposób</legend>

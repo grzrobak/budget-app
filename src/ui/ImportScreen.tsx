@@ -5,7 +5,7 @@ import { formatPLN } from '../domain/money'
 import type { ExpenseGroup } from '../domain/types'
 import { applyImport, type ImportResult } from '../import/apply'
 import { parseWorkbook, type ParsedSheet } from '../import/parseWorkbook'
-import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan } from '../import/plan'
+import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan, type SkippedNoteDraft } from '../import/plan'
 import { compareWithSheet, FIELD_LABELS, type ValidationReport } from '../import/validate'
 import { monthLabel } from './months'
 
@@ -20,6 +20,7 @@ type Override = Partial<Pick<CategoryDraft, 'group' | 'includeInBalance'>>
 interface Done {
   result: ImportResult
   report: ValidationReport
+  skippedNotes: SkippedNoteDraft[]
 }
 
 export default function ImportScreen() {
@@ -79,7 +80,11 @@ export default function ImportScreen() {
       const categories = await repository.listCategories()
       const entries = (await Promise.all(result.years.map((y) => repository.listEntries(y)))).flat()
       const budgets = (await Promise.all(result.years.map((y) => repository.listMonthBudgets(y)))).flat()
-      setDone({ result, report: compareWithSheet(plan.references, categories, entries, budgets) })
+      setDone({
+        result,
+        report: compareWithSheet(plan.references, categories, entries, budgets),
+        skippedNotes: plan.skippedNotes,
+      })
     } catch (err) {
       setError(`Import nie powiódł się: ${String(err)}`)
     } finally {
@@ -238,7 +243,10 @@ export default function ImportScreen() {
 
           <p>
             Do zapisania: {plan.categories.length} kategorii, {plan.entries.length} wpisów, {plan.budgets.length} budżetów
-            miesięcznych. Istniejące wpisy z tych samych miesięcy zostaną nadpisane.
+            miesięcznych.
+            {plan.entries.some((e) => e.includeInBalance === false) &&
+              ` Przychody wyłączone z bilansu według formuły „Zostaje”: ${plan.entries.filter((e) => e.includeInBalance === false).length} wpisów.`}
+            {plan.skippedNotes.length > 0 && ` Notatki przy pustej kwocie (pokazane po imporcie): ${plan.skippedNotes.length}.`} Istniejące wpisy z tych samych miesięcy zostaną nadpisane.
           </p>
           <button className="primary" disabled={busy || chosen.length === 0} onClick={runImport}>
             {busy ? 'Importowanie…' : 'Importuj'}
@@ -251,7 +259,7 @@ export default function ImportScreen() {
   )
 }
 
-function ImportReport({ done: { result, report } }: { done: Done }) {
+function ImportReport({ done: { result, report, skippedNotes } }: { done: Done }) {
   return (
     <>
       <h3>Zaimportowano</h3>
@@ -291,6 +299,42 @@ function ImportReport({ done: { result, report } }: { done: Done }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      <h3>Pominięte notatki ({skippedNotes.length})</h3>
+      {skippedNotes.length === 0 ? (
+        <p>Brak – każda notatka trafiła do jakiegoś wpisu.</p>
+      ) : (
+        <>
+          <p>
+            Te statusy/notatki stały przy pustej kwocie, więc nie powstał dla nich wpis. Jeśli są ważne, dodaj je ręcznie
+            na ekranie „Miesiąc”.
+          </p>
+          <div className="table-scroll">
+            <table className="grid">
+              <thead>
+                <tr>
+                  <th>Arkusz</th>
+                  <th>Pozycja</th>
+                  <th>Miesiąc</th>
+                  <th>Komórka</th>
+                  <th>Tekst</th>
+                </tr>
+              </thead>
+              <tbody>
+                {skippedNotes.map((n) => (
+                  <tr key={`${n.sheetName}|${n.address}`}>
+                    <td>{n.sheetName}</td>
+                    <th scope="row">{n.rowName}</th>
+                    <td>{monthLabel(n.year, n.month)}</td>
+                    <td>{n.address}</td>
+                    <td>{n.text}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   )

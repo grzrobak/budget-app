@@ -62,7 +62,17 @@ export interface Entry {
   paid: boolean
   method: PaymentMethod | null
   note: string
+  /**
+   * Tylko dla przychodów: czy ten wpis wlicza się do bilansu.
+   * `null`/brak = jak w kategorii (`IncomeCategory.includeInBalance`).
+   */
+  includeInBalance?: boolean | null
   updatedAt: Timestamp
+}
+
+/** Czy wpis przychodu wlicza się do bilansu: wartość z wpisu, a gdy jej nie ma – z kategorii. */
+export function incomeIncluded(entry: Pick<Entry, 'includeInBalance'>, category: IncomeCategory): boolean {
+  return entry.includeInBalance ?? category.includeInBalance
 }
 
 /** Kwota „budżet” na bieżące życie w danym miesiącu. Unikalna po (year, month). */

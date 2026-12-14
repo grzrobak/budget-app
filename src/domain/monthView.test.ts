@@ -8,6 +8,7 @@ import {
   standingOrdersToMark,
   togglePaid,
   trackerRows,
+  undoableEntries,
 } from './monthView'
 import type { Category, Entry } from './types'
 
@@ -93,18 +94,18 @@ describe('shiftMonth', () => {
 const withMethod = (entry: Entry, method: Entry['method']): Entry => ({ ...entry, method })
 
 describe('standingOrdersToMark', () => {
-  it('wybiera niezapłacone zlecenia stałe z danego miesiąca', () => {
+  it('wybiera niezapłacone wydatki ze zleceniem stałym z danego miesiąca', () => {
     const entries = [
       withMethod(e('czynsz', false), 'standing_order'), // tak
       withMethod(e('prad', true), 'standing_order'), // już zapłacone
       withMethod(e('gaz', false), 'manual'), // ręcznie
       e('oszcz', false), // bez sposobu
-      withMethod(e('pensja', false), 'standing_order'), // przychód zleceniem – tak
+      withMethod(e('pensja', false), 'standing_order'), // przychód zleceniem – nie
       withMethod(e('czynsz', false, 11), 'standing_order'), // inny miesiąc
       withMethod(e('hipoteka', false), 'standing_order'), // saldo – nie
       withMethod(e('nieznana', false), 'standing_order'), // nieznana kategoria – nie
     ]
-    expect(standingOrdersToMark(entries, categories, 2026, 12).map((x) => x.categoryId)).toEqual(['czynsz', 'pensja'])
+    expect(standingOrdersToMark(entries, categories, 2026, 12).map((x) => x.categoryId)).toEqual(['czynsz'])
   })
 
   it('pusto, gdy nie ma czego odhaczać', () => {
@@ -141,5 +142,24 @@ describe('pluralPl', () => {
     [0, 'zleceń'],
   ])('%i → %s', (n, word) => {
     expect(pluralPl(n, 'zlecenie', 'zlecenia', 'zleceń')).toBe(word)
+  })
+})
+
+describe('undoableEntries', () => {
+  const at = (entry: Entry, updatedAt: number, over: Partial<Entry> = {}): Entry => ({ ...entry, updatedAt, ...over })
+  const czynsz = at(e('czynsz', false), 1)
+  const prad = at(e('prad', false), 1)
+  const gaz = at(e('gaz', false), 1)
+  const before = [czynsz, prad, gaz]
+  // Operacja zbiorcza zapisała wszystkie trzy z updatedAt = 10.
+  const after = before.map((x) => at(x, 10, { paid: true }))
+
+  it('przywraca wszystkie, gdy nic się nie zmieniło', () => {
+    expect(undoableEntries(before, after, after)).toEqual({ restore: before, skipped: 0 })
+  })
+
+  it('pomija wpisy zmienione lub usunięte po operacji', () => {
+    const current = [after[0]!, at(after[1]!, 20, { amount: 999 })] // gaz usunięty, prąd zmieniony
+    expect(undoableEntries(before, after, current)).toEqual({ restore: [czynsz], skipped: 2 })
   })
 })

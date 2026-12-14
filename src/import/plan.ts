@@ -1,7 +1,7 @@
 import type { Grosze } from '../domain/money'
 import type { ExpenseGroup, PaymentMethod } from '../domain/types'
 import { guessGroup, nameKey } from './cells'
-import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, YearMonth } from './parseWorkbook'
+import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, SkippedNote, YearMonth } from './parseWorkbook'
 
 export const monthKey = (ym: YearMonth) => `${ym.year}-${String(ym.month).padStart(2, '0')}`
 
@@ -24,6 +24,11 @@ export interface EntryDraft extends YearMonth {
   paid: boolean
   method: PaymentMethod | null
   note: string
+  includeInBalance: boolean | null
+}
+
+export interface SkippedNoteDraft extends SkippedNote {
+  sheetName: string
 }
 
 export interface ReferenceDraft extends SheetReference {
@@ -35,6 +40,8 @@ export interface ImportPlan {
   entries: EntryDraft[]
   budgets: ParsedBudget[]
   references: ReferenceDraft[]
+  /** Notatki/statusy przy pustej kwocie – nie importowane, pokazywane w raporcie. */
+  skippedNotes: SkippedNoteDraft[]
   warnings: string[]
 }
 
@@ -148,11 +155,16 @@ export function buildImportPlan(
     s.references.filter((r) => owns(s, r)).map((r) => ({ ...r, sheetName: s.name })),
   )
 
+  const skippedNotes = usable.flatMap((s) =>
+    s.skippedNotes.filter((n) => owns(s, n)).map((n) => ({ ...n, sheetName: s.name })),
+  )
+
   return {
     categories: [...drafts.values()],
     entries: [...entries.values()],
     budgets,
     references,
+    skippedNotes,
     warnings,
   }
 }

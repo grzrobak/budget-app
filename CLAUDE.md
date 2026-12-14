@@ -31,6 +31,8 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - Usuwanie wpisu nie pyta o potwierdzenie – UI pokazuje powiadomienie z „Cofnij” (`restoreEntry` przywraca ten sam id).
 - `src/import/` – import z pliku xlsx (SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm). Plik jest czytany wyłącznie w przeglądarce.
   - `parseWorkbook.ts` – arkusz → wiersze, budżety i wartości referencyjne; miesiące z dat w D1, F1, H1…, sekcje po etykietach w kolumnie A
+  - `formula.ts` – analiza formuły „Zostaje” (SUM, +, −): przychód odejmowany albo spoza SUM → wpis z `includeInBalance = false`
+  - notatki przy pustej kwocie nie tworzą wpisu, ale trafiają do raportu „pominięte notatki”
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy
   - `apply.ts` – zapis przez `BudgetRepository`; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
@@ -52,7 +54,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - **zwykłe** (domowe),
   - **oszczędności** (np. „oszczędności PekaO”, „nadpłata dom”) – liczą się do Kosztów, ale nie do „Kosztów bez oszczędzania”,
   - **działalność** (np. „księgowa”, „działalność koszty”) – koszty firmy.
-- Pozycje **przychodów** (pensje, 800+, dodatki). Każdy przychód ma flagę, czy wlicza się do bilansu.
+- Pozycje **przychodów** (pensje, 800+, dodatki). Każdy przychód ma flagę, czy wlicza się do bilansu; pojedynczy wpis może ją nadpisać (`Entry.includeInBalance`, `null` = jak w kategorii).
 - Dla każdego miesiąca jest **budżet** – kwota na bieżące życie (np. 5000 zł), niewypisana w pozycjach.
 
 ### Podsumowania miesiąca

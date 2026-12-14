@@ -38,16 +38,22 @@ export function buildFakeWorkbook(): WorkBook {
         ['Koszty', null, null, 3130, null, 2200, null, 2210, null], // luty ręcznie „poprawiony” w arkuszu
         ['pensja', 8000, null, 8000, null, 8000, null, 8000, null],
         ['800+', 800, null, 800, null, 800, null, 800, null],
-        ['Dochód', null, null, 8500, null, 8800, null, null, null],
-        ['Zostaje', null, null, 5670, null, 6650.5, null, null, null],
+        ['Dochód', null, null, 8500, null, 8000, null, null, null],
+        ['Zostaje', null, null, null, null, null, null, null, null], // formuły niżej
         ['budżet', 5000, null, 5000, null, 5000, null, 4000, null],
-        ['nadwyżka', null, null, 670, null, 1650.5, null, null, null],
+        ['nadwyżka', null, null, 670, null, 850.5, null, null, null],
         ['hipoteka', null, null, 250000, null, 249000, 'nadpłata', null, 'spłacona?'],
         ['karta', null, null, 1200, 'saldo', 900, null, null, null],
       ],
       {
         F1: { t: 'n', v: serial(2026, 2), f: 'EDATE(D1,1)', z: 'yyyy-mm-dd' },
         D9: { t: 'n', v: 3130, f: 'SUM(D2:D6)' },
+        // Styczeń: oba przychody wliczane.
+        D13: { t: 'n', v: 5670, f: 'SUM(D10:D11)-D9' },
+        // Luty: 800+ odejmowany → niewliczany (8 000 − 2 149,50).
+        F13: { t: 'n', v: 5850.5, f: 'SUM($F$10:$F$11)-F11-F9' },
+        // Marzec: 800+ poza zakresem SUM → niewliczany (8 000 − 2 210).
+        H13: { t: 'n', v: 5790, f: 'SUM(H10:H10)-H9' },
       },
     ),
     '2026',
@@ -56,7 +62,8 @@ export function buildFakeWorkbook(): WorkBook {
   // Stary arkusz: miesiące w odwrotnej kolejności, bez „Dochód”, „Koszty bez oszczędzania” i „nadwyżka”.
   utils.book_append_sheet(
     wb,
-    sheet([
+    sheet(
+      [
       [null, null, null, serial(2021, 3), null, serial(2021, 2), null, serial(2021, 1), null],
       ['Czynsz ', 1000, null, 1030, 'x', 1020, 'x', 1010, 'x'],
       ['nadpłata dom', 2000, null, 2000, null, 2000, null, 2000, null],
@@ -66,14 +73,18 @@ export function buildFakeWorkbook(): WorkBook {
       ['Zostaje', null, null, 3970, null, 3980, null, 3990, null],
       ['budżet', 3000, null, 3000, null, 3000, null, 3000, null],
       ['PPK', null, null, 15000, null, 14000, null, 13000, null],
-    ]),
+      ],
+      // Zwykła formuła z przychodem – nic się nie zmienia.
+      { D7: { t: 'n', v: 3970, f: 'D6-D5' } },
+    ),
     'Nowy 2021',
   )
 
   // Arkusz zaczynający się od maja.
   utils.book_append_sheet(
     wb,
-    sheet([
+    sheet(
+      [
       ['2025', null, null, serial(2025, 5), null, serial(2025, 6), null],
       ['czynsz', 1100, null, 1100, 'zlecenie', 1100, 'zlecenie'],
       [],
@@ -83,7 +94,10 @@ export function buildFakeWorkbook(): WorkBook {
       ['Zostaje', null, null, 6400, null, 6400, null],
       ['budżet', 5000, null, 5000, null, 5000, null],
       ['nadwyżka', null, null, 1400, null, 1400, null],
-    ]),
+      ],
+      // Formuła przez wiersz „Dochód”, bez odwołania do przychodów – nie da się wnioskować.
+      { D7: { t: 'n', v: 6400, f: 'D6-D4' } },
+    ),
     '2025',
   )
 

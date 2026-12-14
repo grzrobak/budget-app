@@ -127,6 +127,7 @@ describe('parseWorkbook', () => {
       paid: true,
       method: 'manual',
       note: 'allegro',
+      includeInBalance: null,
     })
     expect(cell(row(s, 'expense', 'prąd'), 2026, 3)).toMatchObject({ paid: false, method: null, note: 'londyn' })
     expect(cell(row(s, 'expense', 'Księgowa'), 2026, 1)).toMatchObject({ paid: true, method: 'manual', note: 'faktura' })
@@ -150,7 +151,7 @@ describe('parseWorkbook', () => {
       zostaje: 567000,
       nadwyzka: 67000,
     })
-    expect(s.references.find((r) => r.month === 3)?.values).toEqual({ koszty: 221000 })
+    expect(s.references.find((r) => r.month === 3)?.values).toEqual({ koszty: 221000, zostaje: 579000 })
     expect(s.budgets.map((b) => [b.month, b.amount])).toEqual([
       [1, 500000],
       [2, 500000],
@@ -158,8 +159,44 @@ describe('parseWorkbook', () => {
     ])
   })
 
-  it('ostrzega o notatce przy pustej kwocie', () => {
-    expect(byName('2026').warnings.some((w) => w.includes('H16') && w.includes('spłacona?'))).toBe(true)
+  it('zbiera notatki przy pustej kwocie zamiast je gubić', () => {
+    expect(byName('2026').skippedNotes).toEqual([
+      { kind: 'tracker', rowName: 'hipoteka', year: 2026, month: 3, address: 'I16', text: 'spłacona?' },
+    ])
+  })
+
+  describe('wliczanie przychodów według formuły „Zostaje”', () => {
+    const s = byName('2026')
+    const pensja = row(s, 'income', 'pensja')
+    const plus = row(s, 'income', '800+')
+
+    it('przychód odejmowany w formule → includeInBalance = false', () => {
+      // F13: =SUM($F$10:$F$11)-F11-F9
+      expect(cell(plus, 2026, 2)?.includeInBalance).toBe(false)
+      expect(cell(pensja, 2026, 2)?.includeInBalance).toBeNull()
+    })
+
+    it('przychód poza zakresem SUM → includeInBalance = false', () => {
+      // H13: =SUM(H10:H10)-H9
+      expect(cell(plus, 2026, 3)?.includeInBalance).toBe(false)
+      expect(cell(pensja, 2026, 3)?.includeInBalance).toBeNull()
+    })
+
+    it('przychód wliczany w formule → bez zmian (jak w kategorii)', () => {
+      // D13: =SUM(D10:D11)-D9
+      expect(cell(plus, 2026, 1)?.includeInBalance).toBeNull()
+    })
+
+    it('działa w każdym arkuszu', () => {
+      // „Nowy 2021”, D7: =D6-D5 – pensja wliczana
+      expect(cell(row(byName('Nowy 2021'), 'income', 'pensja'), 2021, 3)?.includeInBalance).toBeNull()
+    })
+
+    it('formuła bez odwołań do przychodów → bez zmian, z ostrzeżeniem', () => {
+      const s2025 = byName('2025')
+      expect(cell(row(s2025, 'income', 'pensja'), 2025, 5)?.includeInBalance).toBeNull()
+      expect(s2025.warnings.some((w) => w.includes('nie odwołuje się wprost do przychodów') && w.includes('D7'))).toBe(true)
+    })
   })
 })
 
@@ -204,6 +241,18 @@ describe('buildImportPlan', () => {
     expect(other.entries.some((e) => e.categoryKey === 'income:pensja' && e.year === 2025 && e.month === 5)).toBe(true)
   })
 
+  it('przenosi includeInBalance wpisów i pominięte notatki z wygrywających arkuszy', () => {
+    const plus = plan.entries.filter((e) => e.categoryKey === 'income:800+').map((e) => [e.month, e.includeInBalance])
+    expect(plus).toEqual([
+      [1, null],
+      [2, false],
+      [3, false],
+    ])
+    expect(plan.skippedNotes).toEqual([
+      { sheetName: '2026', kind: 'tracker', rowName: 'hipoteka', year: 2026, month: 3, address: 'I16', text: 'spłacona?' },
+    ])
+  })
+
   it('importuje tylko wybrane arkusze', () => {
     const only2021 = buildImportPlan([byName('Nowy 2021')])
     expect(new Set(only2021.entries.map((e) => e.year))).toEqual(new Set([2021]))
@@ -232,12 +281,18 @@ describe('applyImport + compareWithSheet', () => {
   it('zapisuje dane i pokazuje tylko faktyczne różnice względem arkusza', async () => {
     const { result, report } = await importAndCompare(buildImportPlan(parsed))
     expect(result).toMatchObject({ categoriesCreated: 11, categoriesUpdated: 0, years: [2021, 2025, 2026] })
-    // 2026: 5 + 5 + 1, 2021: 3 × 2, 2025: 2 × 4
-    expect(report.compared).toBe(25)
+    // 2026: 5 + 5 + 2, 2021: 3 × 2, 2025: 2 × 4
+    expect(report.compared).toBe(26)
     // Luty 2026: arkusz ma ręcznie wpisane 2 200,00, my liczymy 1200 − 50,50 + 1000 + 0 = 2 149,50.
     expect(report.differences).toEqual([
       { year: 2026, month: 2, sheetName: '2026', field: 'koszty', sheet: 220000, ours: 214950, diff: -5050 },
     ])
+  })
+
+  it('includeInBalance z formuły trafia do bazy i zgadza się z „Zostaje” arkusza', async () => {
+    const { report } = await importAndCompare(buildImportPlan(parsed))
+    // Bez wyłączenia 800+ w lutym i marcu byłyby tu różnice w Dochód/Zostaje/Nadwyżka.
+    expect(report.differences.filter((d) => d.field !== 'koszty')).toEqual([])
   })
 
   it('zmiana includeInBalance w podglądzie wpływa na zapis i walidację', async () => {

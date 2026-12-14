@@ -24,8 +24,9 @@ export default function Toast({ toast, onDismiss }: { toast: ToastData; onDismis
           type="button"
           className="toast-action"
           onClick={() => {
-            toast.onUndo?.()
+            // Najpierw zamknij – „Cofnij” może pokazać nowe powiadomienie.
             onDismiss()
+            toast.onUndo?.()
           }}
         >
           Cofnij

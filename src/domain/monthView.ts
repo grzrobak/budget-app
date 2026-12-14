@@ -96,7 +96,7 @@ export function trackerRows(
   return rows.sort((a, b) => a.category.order - b.category.order)
 }
 
-/** Niezapłacone wpisy miesiąca opłacane zleceniem stałym – do „Odhacz zlecenia”. */
+/** Niezapłacone wydatki miesiąca opłacane zleceniem stałym – do „Odhacz zlecenia” (bez przychodów i sald). */
 export function standingOrdersToMark(
   entries: readonly Entry[],
   categories: readonly Category[],
@@ -110,9 +110,30 @@ export function standingOrdersToMark(
       e.month === month &&
       !e.paid &&
       e.method === 'standing_order' &&
-      kinds.has(e.categoryId) &&
-      kinds.get(e.categoryId) !== 'tracker',
+      kinds.get(e.categoryId) === 'expense',
   )
+}
+
+/**
+ * Co przywrócić przy „Cofnij” po operacji zbiorczej.
+ * `before` – wpisy sprzed operacji, `after` – zapisane przez operację, `current` – stan teraz.
+ * Przywracamy tylko wpisy, których `updatedAt` się nie zmienił od operacji; zmienione albo usunięte pomijamy.
+ */
+export function undoableEntries(
+  before: readonly Entry[],
+  after: readonly Entry[],
+  current: readonly Entry[],
+): { restore: Entry[]; skipped: number } {
+  const savedAt = new Map(after.map((e) => [e.id, e.updatedAt]))
+  const now = new Map(current.map((e) => [e.id, e]))
+  const restore: Entry[] = []
+  let skipped = 0
+  for (const prev of before) {
+    const cur = now.get(prev.id)
+    if (cur && savedAt.has(prev.id) && cur.updatedAt === savedAt.get(prev.id)) restore.push(prev)
+    else skipped++
+  }
+  return { restore, skipped }
 }
 
 /** Sposób płatności nowego wpisu: dziedziczony z ostatniego wpisu tej kategorii (jeśli był). */
