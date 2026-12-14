@@ -3,7 +3,7 @@ import { categoryKeyOf } from './archive'
 import { resolveGroupId } from '../../domain/groups'
 import type { Category, Group, Id } from '../../domain/types'
 import { nameKey } from './cells'
-import type { CategoryDraft, ImportPlan } from './plan'
+import { monthKey, type CategoryDraft, type ImportPlan } from './plan'
 
 /**
  * - `replace` – „Zastąp dane z importowanych miesięcy”: w jednej transakcji usuwa wpisy i budżety ze wszystkich
@@ -23,6 +23,13 @@ export interface ImportResult {
   budgets: number
   /** `replace`: ile usunięto przed zapisem. */
   deleted: MonthsDataCount | null
+  /** Konta utworzone / zaktualizowane z wierszy informacyjnych. */
+  accountsCreated: number
+  accountsUpdated: number
+  /** Zapisane stany kont (Snapshot). */
+  snapshots: number
+  /** Zapisane wypłaty z oszczędności (Withdrawal). */
+  withdrawals: number
   /** Kategorie zarchiwizowane / przywrócone po imporcie (patrz `archivePlan`). */
   archived: number
   restored: number
@@ -110,6 +117,87 @@ export async function applyImport(
     for (const b of plan.budgets) await repo.setMonthBudget(b.year, b.month, b.amount)
   }
 
+  // Konta z wierszy informacyjnych: stan wpisany ręcznie → Snapshot, a przepływy i stała zmiana ustawione w podglądzie.
+  const existingAccounts = await repo.listAccounts()
+  const accountsByKey = new Map(existingAccounts.map((a) => [`account:${nameKey(a.name)}`, a]))
+  const accountIds = new Map<string, Id>()
+  let accountsCreated = 0
+  let accountsUpdated = 0
+  for (const draft of plan.accounts) {
+    const match = accountsByKey.get(draft.key)
+    const flows = draft.flows.map((f) => {
+      const categoryId = ids.get(f.categoryKey)
+      if (!categoryId) throw new Error(`Nieznana kategoria przepływu: ${f.categoryKey}`)
+      return { categoryId, factor: f.factor }
+    })
+    const saved = await repo.saveAccount({
+      id: match?.id,
+      name: draft.name,
+      type: draft.type,
+      flows,
+      monthlyDelta: draft.monthlyDelta,
+    })
+    accountIds.set(draft.key, saved.id)
+    if (match) accountsUpdated++
+    else accountsCreated++
+  }
+
+  let snapshots = 0
+  if (plan.accounts.length > 0) {
+    if (mode === 'replace') {
+      // Stany kont z importowanych miesięcy są zastępowane danymi z arkusza (ponowny import nie zostawia starych).
+      const imported = new Set(plan.months.map(monthKey))
+      const wanted = new Set(accountIds.values())
+      for (const year of new Set(plan.months.map((m) => m.year))) {
+        for (const snapshot of await repo.listSnapshots(year)) {
+          if (wanted.has(snapshot.accountId) && imported.has(monthKey(snapshot))) {
+            await repo.deleteSnapshot(snapshot.id)
+          }
+        }
+      }
+    }
+    for (const draft of plan.accounts) {
+      const accountId = accountIds.get(draft.key)!
+      for (const point of draft.snapshots) {
+        await repo.saveSnapshot({ accountId, year: point.year, month: point.month, value: point.value })
+        snapshots++
+      }
+    }
+  }
+
+  let withdrawals = 0
+  if (plan.withdrawals.length > 0) {
+    const accountId = plan.withdrawalAccountKey ? accountIds.get(plan.withdrawalAccountKey) : undefined
+    if (!accountId) throw new Error('Wybierz konto oszczędności dla wypłat z oszczędności.')
+    if (mode === 'replace') {
+      const imported = new Set(plan.months.map(monthKey))
+      for (const year of new Set(plan.months.map((m) => m.year))) {
+        for (const withdrawal of await repo.listWithdrawals(year)) {
+          if (withdrawal.accountId === accountId && imported.has(monthKey(withdrawal))) {
+            await repo.deleteWithdrawal(withdrawal.id)
+          }
+        }
+      }
+    }
+    const existingWithdrawals =
+      mode === 'append'
+        ? (await Promise.all([...new Set(plan.withdrawals.map((w) => w.year))].map((y) => repo.listWithdrawals(y)))).flat()
+        : []
+    for (const w of plan.withdrawals) {
+      const duplicate = existingWithdrawals.some(
+        (x) =>
+          x.accountId === accountId &&
+          x.year === w.year &&
+          x.month === w.month &&
+          x.amount === w.amount &&
+          x.note === w.note,
+      )
+      if (duplicate) continue
+      await repo.saveWithdrawal({ accountId, year: w.year, month: w.month, amount: w.amount, note: w.note })
+      withdrawals++
+    }
+  }
+
   // Archiwizacja: osobny krok, bo dotyczy też istniejących kategorii (także w trybie „zastąp”) i spoza pliku.
   let archived = 0
   let restored = 0
@@ -136,6 +224,10 @@ export async function applyImport(
     entries: plan.entries.length,
     budgets: plan.budgets.length,
     deleted,
+    accountsCreated,
+    accountsUpdated,
+    snapshots,
+    withdrawals,
     archived,
     restored,
     years,

@@ -1,8 +1,9 @@
 import type { Grosze } from '../../domain/money'
+import { accountBalanceAt, type AccountData } from '../../domain/accounts'
 import { monthSummary } from '../../domain/summary'
 import type { Category, Entry, MonthBudget } from '../../domain/types'
 import type { ReferenceField } from './parseWorkbook'
-import type { ReferenceDraft } from './plan'
+import type { AccountDraft, EntryDraft, ReferenceDraft, WithdrawalDraft } from './plan'
 
 export interface Difference {
   year: number
@@ -53,4 +54,66 @@ export function compareWithSheet(
   }
   differences.sort((a, b) => a.year - b.year || a.month - b.month)
   return { compared, differences }
+}
+
+export interface AccountDifference {
+  accountKey: string
+  accountName: string
+  year: number
+  month: number
+  /** Wartość formuły w arkuszu. */
+  sheet: Grosze
+  /** Nasza prognoza salda (Snapshoty + przepływy + stała zmiana). */
+  forecast: Grosze
+  /** forecast − sheet */
+  diff: Grosze
+}
+
+/**
+ * Porównuje naszą prognozę salda konta z wartościami formuł arkusza.
+ * Wartości wpisane ręcznie są Snapshotami (punktem odniesienia), więc porównujemy tylko miesiące z formułą.
+ * Klucze kategorii z planu pełnią tu rolę id (prognoza liczy się przed importem).
+ */
+export function compareAccountForecasts(
+  accounts: readonly AccountDraft[],
+  entries: readonly EntryDraft[],
+  withdrawals: readonly WithdrawalDraft[],
+  withdrawalAccountKey: string | null,
+): AccountDifference[] {
+  const differences: AccountDifference[] = []
+  const entryPoints = entries.map((e) => ({ categoryId: e.categoryKey, year: e.year, month: e.month, amount: e.amount }))
+  for (const account of accounts) {
+    const data: AccountData = {
+      entries: entryPoints,
+      withdrawals:
+        account.key === withdrawalAccountKey
+          ? withdrawals.map((w) => ({ accountId: account.key, year: w.year, month: w.month, amount: w.amount }))
+          : [],
+      snapshots: account.snapshots.map((s) => ({ accountId: account.key, year: s.year, month: s.month, value: s.value })),
+    }
+    const pseudo = {
+      id: account.key,
+      name: account.name,
+      type: account.type,
+      flows: account.flows.map((f) => ({ categoryId: f.categoryKey, factor: f.factor })),
+      monthlyDelta: account.monthlyDelta,
+      updatedAt: 0,
+    }
+    for (const point of account.forecast) {
+      const forecast = accountBalanceAt(pseudo, { year: point.year, month: point.month }, data)
+      if (forecast === point.value) continue
+      differences.push({
+        accountKey: account.key,
+        accountName: account.name,
+        year: point.year,
+        month: point.month,
+        sheet: point.value,
+        forecast,
+        diff: forecast - point.value,
+      })
+    }
+  }
+  return differences.sort(
+    (a, b) => a.accountKey.localeCompare(b.accountKey) || a.year - b.year || a.month - b.month,
+  )
 }

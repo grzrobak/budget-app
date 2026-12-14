@@ -1,7 +1,7 @@
 import type { Grosze } from '../../domain/money'
 import { parsePLN } from '../../domain/money'
 import { nameKey } from '../../domain/names'
-import type { Accounting, PaymentMethod } from '../../domain/types'
+import type { Accounting, AccountType, PaymentMethod } from '../../domain/types'
 
 /** Wartość komórki po odczycie: liczba (policzona wartość formuły też), tekst albo Date. */
 export type CellValue = number | string | boolean | Date | null | undefined
@@ -72,4 +72,25 @@ export function guessAccounting(name: string): Accounting {
   if (SAVINGS_PREFIXES.some((p) => key.startsWith(p))) return 'savings'
   if (BUSINESS_PREFIXES.some((p) => key.startsWith(p))) return 'business'
   return 'regular'
+}
+
+const LOAN_ACCOUNT_WORDS = ['hipoteka', 'kredyt', 'pożyczone']
+const SAVINGS_ACCOUNT_WORDS = ['oszczędności', 'pekao', 'ppk']
+
+/**
+ * Typ konta zgadnięty po nazwie wiersza informacyjnego (do zmiany w podglądzie importu):
+ * hipoteka/kredyt/pożyczone → kredyt, oszczędności/pekao/ppk → oszczędności, reszta → inne.
+ */
+export function guessAccountType(name: string): AccountType {
+  const key = labelKey(name)
+  if (LOAN_ACCOUNT_WORDS.some((w) => key.includes(labelKey(w)))) return 'loan'
+  if (SAVINGS_ACCOUNT_WORDS.some((w) => key.includes(labelKey(w)))) return 'savings'
+  return 'other'
+}
+
+/** Nazwa wiersza „wydane z oszczędności” – taki wiersz staje się wypłatami, nie kategorią. */
+export const WITHDRAWAL_ROW_NAME = 'wydane z oszczędności'
+
+export function isWithdrawalRow(name: string): boolean {
+  return labelKey(name) === labelKey(WITHDRAWAL_ROW_NAME)
 }

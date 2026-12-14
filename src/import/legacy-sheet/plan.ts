@@ -1,7 +1,7 @@
 import type { Grosze } from '../../domain/money'
 import { defaultGroupName } from '../../domain/groups'
-import type { Accounting, Id, PaymentMethod } from '../../domain/types'
-import { guessAccounting, nameKey } from './cells'
+import type { Accounting, AccountType, Id, PaymentMethod } from '../../domain/types'
+import { guessAccounting, guessAccountType, isWithdrawalRow, nameKey } from './cells'
 import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, SkippedNote, YearMonth } from './parseWorkbook'
 
 export const monthKey = (ym: YearMonth) => `${ym.year}-${String(ym.month).padStart(2, '0')}`
@@ -43,6 +43,40 @@ export interface ReferenceDraft extends SheetReference {
   sheetName: string
 }
 
+/** Przepływ kategorii na saldo konta (kategoria wybrana w podglądzie). */
+export interface AccountFlowDraft {
+  /** Klucz kategorii z planu (`CategoryDraft.key`). */
+  categoryKey: string
+  factor: number
+}
+
+export interface BalancePoint extends YearMonth {
+  value: Grosze
+}
+
+/** Konto z wiersza informacyjnego arkusza. */
+export interface AccountDraft {
+  /** `account:${nameKey}` – stały klucz w podglądzie. */
+  key: string
+  name: string
+  type: AccountType
+  monthlyDelta: Grosze
+  flows: AccountFlowDraft[]
+  /** Wartości wpisane ręcznie w arkuszu (nie formuły) – zapisywane jako Snapshot. */
+  snapshots: BalancePoint[]
+  /** Wartości formuł arkusza – tylko prognoza do porównania, nie zapisujemy jej jako stanu. */
+  forecast: BalancePoint[]
+  years: number[]
+}
+
+/** Wypłata z oszczędności z wiersza „wydane z oszczędności”. */
+export interface WithdrawalDraft extends YearMonth {
+  amount: Grosze
+  note: string
+  sheetName: string
+  rowName: string
+}
+
 export interface ImportPlan {
   /** Wszystkie (rok, miesiąc) z wybranych arkuszy – w trybie „zastąp” ich dane są czyszczone. */
   months: YearMonth[]
@@ -52,6 +86,12 @@ export interface ImportPlan {
   entries: EntryDraft[]
   budgets: ParsedBudget[]
   references: ReferenceDraft[]
+  /** Konta z wierszy informacyjnych (salda) – z ustawieniami do zmiany w podglądzie. */
+  accounts: AccountDraft[]
+  /** Wypłaty z oszczędności (konto wybiera użytkownik w podglądzie). */
+  withdrawals: WithdrawalDraft[]
+  /** Domyślne konto dla wypłat: pierwsze konto oszczędności; `null`, gdy brak. */
+  withdrawalAccountKey: string | null
   /** Notatki/statusy przy pustej kwocie – nie importowane, pokazywane w raporcie. */
   skippedNotes: SkippedNoteDraft[]
   warnings: string[]
@@ -113,11 +153,13 @@ export function buildImportPlan(
   const owns = (sheet: ParsedSheet, ym: YearMonth) => owner.get(monthKey(ym)) === sheet.name
 
   // Kategorie: nazwa, kwota domyślna i kolejność z najnowszego arkusza, w którym występują.
+  // Wiersze informacyjne (salda) i „wydane z oszczędności” nie są kategoriami – patrz niżej.
   const byRecency = [...usable].sort((a, b) => sheetMaxYear(b) - sheetMaxYear(a))
   const drafts = new Map<string, CategoryDraft>()
   for (const sheet of byRecency) {
     const year = sheetMaxYear(sheet)
     for (const row of sheet.rows) {
+      if (row.kind === 'tracker' || isWithdrawalRow(row.name)) continue
       const key = categoryKey(row.kind, row.name)
       const existing = drafts.get(key)
       if (existing) {
@@ -149,6 +191,7 @@ export function buildImportPlan(
   const entries = new Map<string, EntryDraft>()
   for (const sheet of usable) {
     for (const row of sheet.rows) {
+      if (row.kind === 'tracker' || isWithdrawalRow(row.name)) continue
       const catKey = categoryKey(row.kind, row.name)
       for (const cell of row.cells) {
         if (!owns(sheet, cell)) continue
@@ -164,7 +207,16 @@ export function buildImportPlan(
           prev.note = [prev.note, cell.note].filter(Boolean).join('; ')
           continue
         }
-        entries.set(key, { categoryKey: catKey, ...cell })
+        entries.set(key, {
+          categoryKey: catKey,
+          year: cell.year,
+          month: cell.month,
+          amount: cell.amount,
+          paid: cell.paid,
+          method: cell.method,
+          note: cell.note,
+          includeInBalance: cell.includeInBalance,
+        })
       }
     }
   }
@@ -185,6 +237,9 @@ export function buildImportPlan(
       return { year: year!, month: month! }
     })
 
+  const accounts = buildAccounts(byRecency, owns)
+  const withdrawals = buildWithdrawals(byRecency, owns)
+
   return {
     months,
     latestYear,
@@ -192,7 +247,94 @@ export function buildImportPlan(
     entries: [...entries.values()],
     budgets,
     references,
+    accounts,
+    withdrawals,
+    withdrawalAccountKey: accounts.find((a) => a.type === 'savings')?.key ?? null,
     skippedNotes,
     warnings,
   }
+}
+
+interface AccountBuild extends Omit<AccountDraft, 'snapshots' | 'forecast'> {
+  snapshots: Map<string, BalancePoint>
+  forecast: Map<string, BalancePoint>
+}
+
+const byMonth = (a: YearMonth, b: YearMonth) => a.year - b.year || a.month - b.month
+
+/**
+ * Konta z wierszy informacyjnych (salda). Wartość wpisana ręcznie → Snapshot,
+ * formuła → prognoza (nie zapisujemy jej jako stanu konta).
+ * Ten sam wiersz w różnych arkuszach to jedno konto (po nazwie bez wielkości liter).
+ */
+function buildAccounts(sheets: readonly ParsedSheet[], owns: (sheet: ParsedSheet, ym: YearMonth) => boolean): AccountDraft[] {
+  const builds = new Map<string, AccountBuild>()
+  for (const sheet of sheets) {
+    const year = sheetMaxYear(sheet)
+    for (const row of sheet.rows) {
+      if (row.kind !== 'tracker' || isWithdrawalRow(row.name)) continue
+      const key = `account:${nameKey(row.name)}`
+      let draft = builds.get(key)
+      if (!draft) {
+        draft = {
+          key,
+          name: row.name.trim(),
+          type: guessAccountType(row.name),
+          monthlyDelta: 0,
+          flows: [],
+          years: [],
+          snapshots: new Map(),
+          forecast: new Map(),
+        }
+        builds.set(key, draft)
+      }
+      if (!draft.years.includes(year)) draft.years.push(year)
+      for (const cell of row.cells) {
+        if (!owns(sheet, cell)) continue
+        const point = { year: cell.year, month: cell.month, value: cell.amount }
+        ;(cell.formula ? draft.forecast : draft.snapshots).set(monthKey(cell), point)
+      }
+    }
+  }
+  return [...builds.values()]
+    .filter((a) => a.snapshots.size > 0 || a.forecast.size > 0)
+    .map(({ snapshots, forecast, ...rest }) => ({
+      ...rest,
+      years: rest.years.sort((a, b) => b - a),
+      snapshots: [...snapshots.values()].sort(byMonth),
+      forecast: [...forecast.values()].sort(byMonth),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+}
+
+/** Wypłaty z oszczędności: wiersz „wydane z oszczędności”, kwota i notatka na miesiąc. */
+function buildWithdrawals(
+  sheets: readonly ParsedSheet[],
+  owns: (sheet: ParsedSheet, ym: YearMonth) => boolean,
+): WithdrawalDraft[] {
+  const byMonthKey = new Map<string, WithdrawalDraft>()
+  for (const sheet of sheets) {
+    for (const row of sheet.rows) {
+      if (!isWithdrawalRow(row.name)) continue
+      for (const cell of row.cells) {
+        if (!owns(sheet, cell) || cell.amount === 0) continue
+        const key = monthKey(cell)
+        const prev = byMonthKey.get(key)
+        if (prev) {
+          prev.amount += cell.amount
+          prev.note = [prev.note, cell.note].filter(Boolean).join('; ')
+        } else {
+          byMonthKey.set(key, {
+            year: cell.year,
+            month: cell.month,
+            amount: cell.amount,
+            note: cell.note,
+            sheetName: sheet.name,
+            rowName: row.name.trim(),
+          })
+        }
+      }
+    }
+  }
+  return [...byMonthKey.values()].sort(byMonth)
 }

@@ -1167,6 +1167,43 @@ button.icon {
   padding: 0;
 }
 
+/* ---------- Import: konta i salda ---------- */
+
+.account-plan {
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.9rem 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.account-plan legend {
+  font-weight: 600;
+}
+
+.account-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+}
+
+.account-flows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+}
+
+.account-flow {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.amount-input {
+  width: 7rem;
+}
+
 .show-archived {
   margin-top: 1.25rem;
 }

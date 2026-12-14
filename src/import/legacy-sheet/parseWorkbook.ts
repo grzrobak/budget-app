@@ -25,6 +25,8 @@ export interface ParsedCell extends YearMonth {
   paid: boolean
   method: PaymentMethod | null
   note: string
+  /** Czy komórka kwoty to formuła (prognoza arkusza), a nie wpisana wartość. */
+  formula: boolean
   /** Tylko przychody: `false`, gdy formuła „Zostaje” w tym miesiącu pomija ten wiersz; `null` = jak w kategorii. */
   includeInBalance: boolean | null
 }
@@ -201,6 +203,7 @@ export function parseSheet(name: string, ws: WorkSheet, { today }: ParseOptions)
         paid,
         method: status.method,
         note: status.note,
+        formula: Boolean(cellAt(ws, r, m.amountCol)?.f),
         includeInBalance: null,
       })
     }

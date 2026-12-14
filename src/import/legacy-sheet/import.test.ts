@@ -5,10 +5,10 @@ import { DexieBudgetRepository } from '../../data/dexie/DexieBudgetRepository'
 import type { Category } from '../../domain/types'
 import { archivePlan } from './archive'
 import { applyImport } from './apply'
-import { guessAccounting, parseAmountCell, parseStatus } from './cells'
+import { guessAccounting, guessAccountType, parseAmountCell, parseStatus } from './cells'
 import { parseWorkbook, type ParsedRow, type ParsedSheet } from './parseWorkbook'
 import { buildImportPlan, findConflicts, type ImportPlan } from './plan'
-import { compareWithSheet } from './validate'
+import { compareAccountForecasts, compareWithSheet } from './validate'
 import { buildFakeWorkbook, roundTrip } from './testing/fakeWorkbook'
 
 const today = { year: 2026, month: 2 }
@@ -67,6 +67,18 @@ describe('guessAccounting', () => {
   })
 })
 
+describe('guessAccountType', () => {
+  it('po nazwie: kredyty, oszczędności, inne (bez wielkości liter i polskich znaków)', () => {
+    expect(guessAccountType('hipoteka')).toBe('loan')
+    expect(guessAccountType('Kredyt samochodowy')).toBe('loan')
+    expect(guessAccountType('pożyczone od rodziny')).toBe('loan')
+    expect(guessAccountType('Oszczędności lokata')).toBe('savings')
+    expect(guessAccountType('konto w PEKAO')).toBe('savings')
+    expect(guessAccountType('PPK')).toBe('savings')
+    expect(guessAccountType('gotówka')).toBe('other')
+  })
+})
+
 describe('parseWorkbook', () => {
   it('odczytuje miesiące z dat w wierszu 1 (także z formuły EDATE)', () => {
     expect(byName('2026').months).toEqual([
@@ -104,6 +116,7 @@ describe('parseWorkbook', () => {
       'tracker:hipoteka',
       'tracker:karta',
       'tracker:PPK',
+      'tracker:wydane z oszczędności',
     ])
     expect(byName('2026').rows.find((r) => r.name === 'PPK')?.cells).toEqual([])
     // Brak „Dochód” → przychody do „Zostaje”; brak „nadwyżka” → trackery poniżej „budżet”.
@@ -132,6 +145,7 @@ describe('parseWorkbook', () => {
       paid: true,
       method: 'manual',
       note: 'allegro',
+      formula: false,
       includeInBalance: null,
     })
     expect(cell(row(s, 'expense', 'prąd'), 2026, 3)).toMatchObject({ paid: false, method: null, note: 'wakacje' })
@@ -145,6 +159,13 @@ describe('parseWorkbook', () => {
     expect(cell(row(s, 'income', 'pensja'), 2026, 2)).toMatchObject({ paid: false })
     expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 1)).toMatchObject({ paid: false, amount: 25000000 })
     expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 2)).toMatchObject({ note: 'nadpłata' })
+  })
+
+  it('odróżnia wartość wpisaną od formuły', () => {
+    const s = byName('2026')
+    expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 1)).toMatchObject({ amount: 25000000, formula: false })
+    expect(cell(row(s, 'tracker', 'hipoteka'), 2026, 2)).toMatchObject({ amount: 24900000, formula: true })
+    expect(cell(row(s, 'expense', 'czynsz'), 2026, 1)).toMatchObject({ formula: false })
   })
 
   it('zapamiętuje policzone wartości podsumowań i budżet', () => {
@@ -214,9 +235,9 @@ describe('buildImportPlan', () => {
     expect(draft('expense:czynsz')).toMatchObject({ name: 'czynsz', defaultAmount: 120000, years: [2026, 2025, 2021] })
   })
 
-  it('„karta” wśród wydatków i wśród trackerów to różne kategorie', () => {
+  it('„karta” jako wydatek to kategoria, a wiersz informacyjny o tej samej nazwie – konto', () => {
     expect(draft('expense:karta')?.kind).toBe('expense')
-    expect(draft('tracker:karta')?.kind).toBe('tracker')
+    expect(plan.accounts.find((a) => a.name === 'karta')).toMatchObject({ type: 'other' })
   })
 
   it('zgaduje rozliczenie i grupę (mapowanie bez wielkości liter, nieznane → „Inne”); przychody wliczane', () => {
@@ -229,7 +250,30 @@ describe('buildImportPlan', () => {
     expect(view('expense:czynsz')).toEqual(['regular', 'Inne'])
     expect(draft('expense:prąd')?.groupId).toBeNull()
     expect(draft('income:800+')).toMatchObject({ accounting: null, groupName: null, includeInBalance: true })
-    expect(draft('tracker:ppk')).toMatchObject({ accounting: null, groupName: null, includeInBalance: null })
+  })
+
+  it('wiersze informacyjne → konta: wartość wpisana to stan, formuła to prognoza', () => {
+    const hipoteka = plan.accounts.find((a) => a.name === 'hipoteka')!
+    expect(hipoteka.type).toBe('loan')
+    expect(hipoteka.snapshots).toEqual([{ year: 2026, month: 1, value: 25000000 }])
+    expect(hipoteka.forecast).toEqual([{ year: 2026, month: 2, value: 24900000 }])
+    expect(plan.accounts.find((a) => a.name === 'karta')).toMatchObject({
+      type: 'other',
+      snapshots: [
+        { year: 2026, month: 1, value: 120000 },
+        { year: 2026, month: 2, value: 90000 },
+      ],
+    })
+    // Ten sam wiersz z różnych lat (i bez kwot w 2026) to jedno konto.
+    expect(plan.accounts.find((a) => a.name === 'PPK')).toMatchObject({ type: 'savings', years: [2026, 2021] })
+  })
+
+  it('„wydane z oszczędności” → wypłaty, domyślnie na koncie oszczędności', () => {
+    expect(plan.withdrawals).toEqual([
+      { year: 2026, month: 1, amount: 50000, note: 'meble', sheetName: '2026', rowName: 'wydane z oszczędności' },
+      { year: 2026, month: 3, amount: -20000, note: 'zwrot', sheetName: '2026', rowName: 'wydane z oszczędności' },
+    ])
+    expect(plan.withdrawalAccountKey).toBe('account:ppk')
   })
 
   it('wykrywa konflikt miesięcy między arkuszami', () => {
@@ -269,8 +313,8 @@ describe('buildImportPlan', () => {
       'expense:czynsz',
       'expense:nadpłata dom letni',
       'income:pensja',
-      'tracker:ppk',
     ])
+    expect(only2021.accounts.map((a) => a.name)).toEqual(['PPK'])
   })
 })
 
@@ -282,19 +326,26 @@ describe('applyImport + compareWithSheet', () => {
     const categories = await repo.listCategories()
     const entries = (await Promise.all(result.years.map((y) => repo.listEntries(y)))).flat()
     const budgets = (await Promise.all(result.years.map((y) => repo.listMonthBudgets(y)))).flat()
+    const accounts = await repo.listAccounts()
+    const snapshots = (await Promise.all(result.years.map((y) => repo.listSnapshots(y)))).flat()
+    const withdrawals = (await Promise.all(result.years.map((y) => repo.listWithdrawals(y)))).flat()
     const report = compareWithSheet(plan.references, categories, entries, budgets)
     await db.delete()
-    return { result, report, categories }
+    return { result, report, categories, accounts, snapshots, withdrawals }
   }
 
   it('zapisuje dane i pokazuje tylko faktyczne różnice względem arkusza', async () => {
     const { result, report } = await importAndCompare(buildImportPlan(parsed))
     expect(result).toMatchObject({
       mode: 'replace',
-      categoriesCreated: 11,
+      categoriesCreated: 8,
       categoriesUpdated: 0,
       categoriesKept: 0,
       deleted: { entries: 0, budgets: 0 },
+      accountsCreated: 3,
+      accountsUpdated: 0,
+      snapshots: 6,
+      withdrawals: 2,
       years: [2021, 2025, 2026],
     })
     // 2026: 5 + 5 + 2, 2021: 3 × 2, 2025: 2 × 4
@@ -331,11 +382,51 @@ describe('applyImport + compareWithSheet', () => {
     await applyImport(plan, repo, mode)
     const again = await applyImport(plan, repo, mode)
     expect(again).toMatchObject(
-      mode === 'append' ? { categoriesCreated: 0, categoriesUpdated: 11 } : { categoriesCreated: 0, categoriesKept: 11 },
+      mode === 'append'
+        ? { categoriesCreated: 0, categoriesUpdated: 8, accountsCreated: 0, accountsUpdated: 3, withdrawals: 0 }
+        : { categoriesCreated: 0, categoriesKept: 8, accountsCreated: 0, accountsUpdated: 3, withdrawals: 2 },
     )
-    expect(await repo.listCategories()).toHaveLength(11)
+    expect(await repo.listCategories()).toHaveLength(8)
     expect(await repo.listEntries(2026)).toHaveLength(plan.entries.filter((e) => e.year === 2026).length)
+    expect(await repo.listAccounts()).toHaveLength(3)
+    expect(await repo.listSnapshots(2026)).toHaveLength(3)
+    expect(await repo.listWithdrawals(2026)).toHaveLength(2)
     await db.delete()
+  })
+})
+
+describe('compareAccountForecasts – prognoza salda konta', () => {
+  it('zgadza się z formułą arkusza, gdy stała zmiana i przepływy są ustawione', () => {
+    const plan = buildImportPlan(parsed)
+    const hipoteka = plan.accounts.find((a) => a.name === 'hipoteka')!
+    expect(
+      compareAccountForecasts([{ ...hipoteka, monthlyDelta: -1000_00 }], plan.entries, plan.withdrawals, plan.withdrawalAccountKey),
+    ).toEqual([])
+  })
+
+  it('pokazuje różnicę między prognozą a wartością formuły', () => {
+    const plan = buildImportPlan(parsed)
+    const hipoteka = plan.accounts.find((a) => a.name === 'hipoteka')!
+    expect(compareAccountForecasts([hipoteka], plan.entries, plan.withdrawals, plan.withdrawalAccountKey)).toEqual([
+      {
+        accountKey: hipoteka.key,
+        accountName: 'hipoteka',
+        year: 2026,
+        month: 2,
+        sheet: 24900000,
+        forecast: 25000000,
+        diff: 100000,
+      },
+    ])
+  })
+
+  it('przepływ kategorii zmienia prognozę', () => {
+    const plan = buildImportPlan(parsed)
+    const hipoteka = plan.accounts.find((a) => a.name === 'hipoteka')!
+    const withdrawalPlan = { ...hipoteka, flows: [{ categoryKey: 'expense:czynsz', factor: -1 }] }
+    const diffs = compareAccountForecasts([withdrawalPlan], plan.entries, plan.withdrawals, plan.withdrawalAccountKey)
+    // W lutym 2026 czynsz to 1200 zł, więc prognoza spada o 120 000 gr względem poprzedniego testu.
+    expect(diffs[0]).toMatchObject({ forecast: 25000000 - 120000, diff: 100000 - 120000 })
   })
 })
 
@@ -393,7 +484,7 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
     Object.assign(plan.categories.find((c) => c.key === 'expense:prąd')!, { accounting: 'business', groupId: groupId('Samochód') })
 
     const result = await applyImport(plan, repo, 'replace')
-    expect(result).toMatchObject({ categoriesCreated: 10, categoriesKept: 1, categoriesUpdated: 0, deleted: { entries: 2, budgets: 1 } })
+    expect(result).toMatchObject({ categoriesCreated: 7, categoriesKept: 1, categoriesUpdated: 0, deleted: { entries: 2, budgets: 1 } })
 
     const categories = await repo.listCategories()
     // Istniejące kategorie bez zmian (także updatedAt), także te spoza pliku.
@@ -443,14 +534,15 @@ describe('archiwizacja po imporcie', () => {
   const cat = (name: string, kind: Category['kind'], archived: boolean, id = name): Category =>
     ({ id, name, kind, archived, defaultAmount: 0, order: 1, updatedAt: 0, ...(kind === 'expense' ? { accounting: 'regular', groupId: 'g' } : kind === 'income' ? { includeInBalance: true } : {}) }) as Category
 
-  it('aktualna = wiersz w arkuszu najnowszego roku, także bez kwot; dotyczy wszystkich rodzajów', () => {
+  it('aktualna = wiersz w arkuszu najnowszego roku, także bez kwot', () => {
     const plan = buildImportPlan(parsed)
     expect(plan.latestYear).toBe(2026)
     const current = (key: string) => plan.categories.find((c) => c.key === key)?.current
-    expect(current('tracker:ppk')).toBe(true) // w 2026 tylko pusty wiersz
     expect(current('expense:czynsz')).toBe(true)
     expect(current('income:800+')).toBe(true)
     expect(current('expense:nadpłata dom letni')).toBe(false) // tylko w 2021
+    // Wiersz informacyjny bez kwot (PPK w 2026) to nadal konto – ma dane z 2021.
+    expect(plan.accounts.find((a) => a.name === 'PPK')?.years).toEqual([2026, 2021])
     // Najnowszy importowany rok zależy od wyboru arkuszy.
     const old = buildImportPlan([byName('Nowy 2021')])
     expect(old.latestYear).toBe(2021)
@@ -460,14 +552,14 @@ describe('archiwizacja po imporcie', () => {
   it('listy do archiwizacji i przywrócenia; kategorie spoza pliku też; używane później – nie', () => {
     const plan = buildImportPlan(parsed)
     const existing = [
-      cat('PPK', 'tracker', true), // aktualna, zarchiwizowana → przywróć
+      cat('PPK', 'tracker', true), // stary wiersz informacyjny (teraz konto), już zarchiwizowany → bez zmian
       cat('Czynsz', 'expense', false), // aktualna → bez zmian
       cat('parking', 'expense', false), // spoza pliku → archiwizuj
       cat('stare', 'expense', true), // już zarchiwizowana → bez zmian
       cat('rower', 'expense', false), // spoza pliku, ale wpisy w 2027 → zostaje
     ]
     const result = archivePlan(plan, existing, new Set(['rower']))
-    expect(result.toRestore.map((c) => [c.key, c.categoryId])).toEqual([['tracker:ppk', 'PPK']])
+    expect(result.toRestore).toEqual([])
     expect(result.toArchive.map((c) => [c.key, c.categoryId])).toEqual([
       ['expense:nadpłata dom letni', null], // nowa z importu, tylko w 2021
       ['expense:parking', 'parking'],

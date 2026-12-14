@@ -44,11 +44,14 @@ export function buildFakeWorkbook(): WorkBook {
         ['nadwyżka', null, null, 670, null, 850.5, null, null, null],
         ['hipoteka', null, null, 250000, null, 249000, 'nadpłata', null, 'spłacona?'],
         ['karta', null, null, 1200, 'saldo', 900, null, null, null],
-        ['PPK'], // wiersz bez żadnej kwoty – kategoria nadal „aktualna”
+        ['PPK'], // wiersz bez żadnej kwoty – konto nadal „aktualne”
+        ['wydane z oszczędności', 0, null, 500, 'meble', null, null, -200, 'zwrot'],
       ],
       {
         F1: { t: 'n', v: serial(2026, 2), f: 'EDATE(D1,1)', z: 'yyyy-mm-dd' },
         D9: { t: 'n', v: 3130, f: 'SUM(D2:D6)' },
+        // Luty w wierszu „hipoteka” (Excel 16) to formuła (prognoza), nie stan z banku.
+        F16: { t: 'n', v: 249000, f: 'D16-1000' },
         // Styczeń: oba przychody wliczane.
         D13: { t: 'n', v: 5670, f: 'SUM(D10:D11)-D9' },
         // Luty: 800+ odejmowany → niewliczany (8 000 − 2 149,50).
