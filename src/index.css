@@ -597,3 +597,256 @@ button.back {
 .confirm .actions {
   justify-content: flex-start;
 }
+
+/* ---------- Ekran „Rok” ---------- */
+
+.year-switcher {
+  max-width: 20rem;
+  margin: 0 auto 0.5rem;
+}
+
+.year-legend {
+  font-size: 0.8rem;
+  margin: 0 0 0.5rem;
+}
+
+.legend.paid {
+  color: var(--color-paid);
+  font-weight: 600;
+}
+
+.legend.planned {
+  color: var(--color-planned);
+}
+
+.legend-dot,
+.note-dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #d18b00;
+  vertical-align: middle;
+}
+
+:root {
+  --color-paid: #1f6f50;
+  --color-planned: #8a8a8a;
+  --color-current: #eef7f1;
+}
+
+/* Przewijanie w obie strony; nagłówek i pierwsza kolumna przyklejone. */
+.year-scroll {
+  overflow: auto;
+  max-height: calc(100dvh - 10rem);
+  border: 1px solid #e3e3e3;
+  border-radius: 0.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.year-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.year-table th,
+.year-table td {
+  border-bottom: 1px solid #eee;
+  padding: 0;
+  height: 2rem;
+  background: var(--color-bg);
+}
+
+.year-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fafafa;
+  padding: 0 0.5rem;
+  font-weight: 600;
+  text-align: right;
+  border-bottom: 1px solid #ddd;
+}
+
+.year-table .name-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  padding: 0 0.6rem;
+  min-width: 9rem;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  border-right: 1px solid #e3e3e3;
+}
+
+.year-table thead .name-col {
+  z-index: 3;
+}
+
+.year-table .total-col {
+  font-weight: 600;
+  padding: 0 0.6rem;
+  border-left: 1px solid #e3e3e3;
+  text-align: right;
+}
+
+.year-table td.num {
+  text-align: right;
+  padding: 0 0.6rem;
+}
+
+.year-table .current-month {
+  background: var(--color-current);
+}
+
+.year-table thead .current-month {
+  background: #d7eee0;
+  color: var(--color-primary);
+}
+
+.group-header th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+  background: #f4f4f4 !important;
+}
+
+.group-header td {
+  background: #f4f4f4 !important;
+}
+
+.summary-rows th,
+.summary-rows td {
+  border-top: 1px solid #ddd;
+  font-weight: 600;
+  background: #fafafa;
+}
+
+.summary-rows .current-month {
+  background: #e3f1e8;
+}
+
+.entry-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.cell-button {
+  position: relative;
+  flex: 1;
+  height: 2rem;
+  min-width: 5.75rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0 1.1rem 0 0.5rem;
+  text-align: right;
+  font: inherit;
+  color: var(--color-text);
+  cursor: text;
+}
+
+.cell-button:hover {
+  background: rgb(31 111 80 / 0.06);
+}
+
+.entry-cell.planned .cell-button {
+  color: var(--color-planned);
+}
+
+.entry-cell.paid .cell-button {
+  color: var(--color-paid);
+  font-weight: 600;
+}
+
+.note-dot {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.95rem;
+}
+
+.paid-mark {
+  position: absolute;
+  right: 0.2rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.7rem;
+  height: 0.7rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #bbb;
+  background: var(--color-bg);
+}
+
+.paid-mark[aria-pressed='true'] {
+  border-color: var(--color-paid);
+  background: var(--color-paid);
+}
+
+.paid-mark::after {
+  /* Większy obszar dotyku niż widoczny znacznik. */
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+}
+
+.note-peek {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 5;
+  max-width: 14rem;
+  white-space: normal;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.35rem;
+  background: #222;
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.empty-mark {
+  color: #aaa;
+  font-weight: 400;
+}
+
+.budget-row .cell-button {
+  font-weight: 600;
+  padding-right: 0.6rem;
+}
+
+.cell-input {
+  display: block;
+  width: 5.75rem;
+  height: 2rem;
+  border: 2px solid var(--color-primary);
+  border-radius: 0;
+  padding: 0 0.4rem;
+  font: inherit;
+  text-align: right;
+}
+
+.cell-input[aria-invalid='true'] {
+  border-color: #b00020;
+  background: #fff0f2;
+}
+
+@media (max-width: 40rem) {
+  .year-table .name-col {
+    min-width: 6.5rem;
+    max-width: 7.5rem;
+    padding: 0 0.4rem;
+  }
+
+  .year-legend {
+    display: none;
+  }
+}

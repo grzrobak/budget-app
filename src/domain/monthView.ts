@@ -30,6 +30,15 @@ export function sectionOf(category: BudgetCategory): SectionId {
   return category.kind === 'income' ? 'income' : category.group
 }
 
+/** Grupy wszystkich kategorii: sekcje listy + salda (trackery). */
+export type GroupId = SectionId | 'tracker'
+
+export const GROUP_LABELS: Record<GroupId, string> = { ...SECTION_LABELS, tracker: 'Salda' }
+
+export const GROUP_ORDER: GroupId[] = [...SECTION_ORDER, 'tracker']
+
+export const groupOf = (c: Category): GroupId => (c.kind === 'tracker' ? 'tracker' : sectionOf(c))
+
 /**
  * Wpisy miesiąca w sekcjach: Przychody, Wydatki zwykłe, Oszczędności, Działalność.
  * W każdej sekcji najpierw niezapłacone, potem zapłacone; w obrębie – kolejność kategorii.

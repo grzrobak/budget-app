@@ -46,3 +46,8 @@ export function toInputValue(grosze: Grosze): string {
   const abs = Math.abs(grosze)
   return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, '0')}`
 }
+
+/** Kwota bez „zł”, np. „1 234,56” (twarde spacje) – do gęstych tabel. */
+export function formatAmount(grosze: Grosze): string {
+  return formatPLN(grosze).replace(/\u00a0zł$/, '')
+}

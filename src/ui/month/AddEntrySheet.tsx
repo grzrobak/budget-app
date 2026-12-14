@@ -1,18 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import type { CategoryInput, EntryInput } from '../../data'
 import { parsePLN, toInputValue } from '../../domain/money'
-import { inheritedMethod, SECTION_LABELS, sectionOf, type SectionId } from '../../domain/monthView'
+import { GROUP_LABELS, GROUP_ORDER, groupOf, inheritedMethod, type GroupId } from '../../domain/monthView'
 import { nameKey } from '../../domain/names'
 import type { Category, Entry, Id, Month } from '../../domain/types'
 import Sheet from '../Sheet'
 
-/** Grupy w formularzu dodawania: sekcje listy + salda. */
-type GroupId = SectionId | 'tracker'
-
-const GROUP_LABELS: Record<GroupId, string> = { ...SECTION_LABELS, tracker: 'Salda' }
-const GROUPS = Object.keys(GROUP_LABELS) as GroupId[]
-
-const groupOf = (c: Category): GroupId => (c.kind === 'tracker' ? 'tracker' : sectionOf(c))
+const GROUPS = GROUP_ORDER
 
 interface Props {
   year: number

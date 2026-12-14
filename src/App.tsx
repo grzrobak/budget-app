@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import MonthScreen from './ui/month/MonthScreen'
 import SettingsScreen from './ui/settings/SettingsScreen'
-import YearPreview from './ui/YearPreview'
+import YearScreen from './ui/year/YearScreen'
 
 type Screen = 'month' | 'year' | 'settings'
 
@@ -27,7 +27,7 @@ export default function App() {
         </nav>
       </header>
       {screen === 'month' && <MonthScreen />}
-      {screen === 'year' && <YearPreview />}
+      {screen === 'year' && <YearScreen />}
       {screen === 'settings' && <SettingsScreen />}
     </main>
   )

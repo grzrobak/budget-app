@@ -23,6 +23,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 - `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
   - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Entry`, `MonthBudget`
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
+  - `yearGrid.ts` – tabela ekranu „Rok”: kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
   - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
   - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
@@ -42,7 +43,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
     - „Zastąp dane z importowanych miesięcy” (domyślny): potwierdzenie z liczbą danych do usunięcia → pobranie kopii zapasowej JSON (`exportAll`) → `replaceMonths` w jednej transakcji usuwa wpisy i budżety ze wszystkich miesięcy wybranych arkuszy i zapisuje import. Istniejące kategorie są łączone po nazwie i **nie są zmieniane**; nowe dostają ustawienia z podglądu.
     - „Dodaj do istniejących”: upsert; ręczne wpisy zostają (walidacja może pokazać różnice), dopasowane kategorie dostają ustawienia z podglądu.
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
-- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`YearPreview`), „Ustawienia” (`settings/`, stamtąd narzędzia takie jak import z arkusza)
+- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`year/` – tabela jak w arkuszu: edycja w komórce, Enter zapisuje, Tab przechodzi dalej, puste pole usuwa wpis; walidacja synchroniczna, zapis w tle, żeby nie gubić szybko wpisywanych znaków), „Ustawienia” (`settings/`, stamtąd narzędzia takie jak import z arkusza)
   - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast
 - `public/` – ikony i statyczne zasoby PWA
 
