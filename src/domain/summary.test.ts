@@ -4,16 +4,16 @@ import type { Category, Entry, MonthBudget } from './types'
 
 // Zmyślony zestaw danych. Kwoty w groszach.
 const categories: Category[] = [
-  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
-  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
-  { id: 'internet', name: 'internet', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 8000, order: 3, archived: false, updatedAt: 0 },
-  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
-  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
-  { id: 'biuro', name: 'działalność biuro', kind: 'expense', accounting: 'business', groupId: 'g-business', defaultAmount: 30000, order: 6, archived: false, updatedAt: 0 },
-  { id: 'pensjaA', name: 'pensja A', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 7, archived: false, updatedAt: 0 },
-  { id: 'pensjaB', name: 'pensja B', kind: 'income', includeInBalance: true, defaultAmount: 400000, order: 8, archived: false, updatedAt: 0 },
-  { id: '800plus', name: '800+', kind: 'income', includeInBalance: false, defaultAmount: 80000, order: 9, archived: false, updatedAt: 0 },
-  { id: 'hipoteka', name: 'hipoteka zostało', kind: 'tracker', defaultAmount: 0, order: 10, archived: false, updatedAt: 0 },
+  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'internet', name: 'internet', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 8000, order: 3, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'biuro', name: 'działalność biuro', kind: 'expense', accounting: 'business', groupId: 'g-business', defaultAmount: 30000, order: 6, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'pensjaA', name: 'pensja A', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 7, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'pensjaB', name: 'pensja B', kind: 'income', includeInBalance: true, defaultAmount: 400000, order: 8, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: '800plus', name: '800+', kind: 'income', includeInBalance: false, defaultAmount: 80000, order: 9, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'hipoteka', name: 'hipoteka zostało', kind: 'tracker', defaultAmount: 0, order: 10, archived: false, method: 'manual', variable: false, updatedAt: 0 },
 ]
 
 let seq = 0
@@ -24,7 +24,7 @@ const entry = (
   paid = false,
   method: Entry['method'] = null,
   year = 2026,
-): Entry => ({ id: `e${++seq}`, categoryId, year, month, amount, paid, method, note: '', updatedAt: 0 })
+): Entry => ({ id: `e${++seq}`, categoryId, year, month, planned: amount, amount, paid, method, note: '', updatedAt: 0 })
 
 // Marzec 2026
 const march: Entry[] = [

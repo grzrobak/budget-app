@@ -115,6 +115,9 @@ describe('migrateCategory', () => {
         kind: 'expense',
         accounting: group,
         groupId: idOf(groupName),
+        method: 'manual',
+        variable: false,
+        deletedAt: null,
         ...base,
       })
     }
@@ -123,8 +126,9 @@ describe('migrateCategory', () => {
   it('przychody, salda i kategorie już zmigrowane – bez zmian', () => {
     const income: LegacyCategory = { id: 'p', name: 'pensja', kind: 'income', includeInBalance: false, ...base }
     const tracker: LegacyCategory = { id: 't', name: 'PPK', kind: 'tracker', ...base }
-    expect(migrateCategory(income, groups)).toBe(income)
-    expect(migrateCategory(tracker, groups)).toBe(tracker)
+    const defaults = { method: 'manual', variable: false, deletedAt: null }
+    expect(migrateCategory(income, groups)).toEqual({ ...income, ...defaults })
+    expect(migrateCategory(tracker, groups)).toEqual({ ...tracker, ...defaults })
     const migrated = migrateCategory({ id: 'x', name: 'gaz', kind: 'expense', group: 'regular', ...base }, groups)
     expect(migrateCategory(migrated, groups)).toBe(migrated)
   })

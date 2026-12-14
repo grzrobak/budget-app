@@ -1,5 +1,7 @@
 # Budżet – PWA do planowania rocznego budżetu domowego
 
+> **Nadrzędna specyfikacja:** `docs/SPEC.md` (specyfikacja v2) jest nadrzędna wobec ustaleń w tym pliku i wcześniejszej dokumentacji – przy sprzeczności obowiązuje `docs/SPEC.md`.
+
 Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właściciela. Na tym etapie **odwzorowujemy dokładnie to, co robi arkusz – bez nowych funkcji**.
 
 ## Stos

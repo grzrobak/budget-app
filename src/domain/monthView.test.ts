@@ -21,13 +21,13 @@ const groups: Group[] = [
   { id: 'g-business', name: 'Działalność', order: 3, color: '#455a64', updatedAt: 0 },
 ]
 const categories: Category[] = [
-  { id: 'pensja', name: 'pensja', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 10, archived: false, updatedAt: 0 },
-  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
-  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
-  { id: 'gaz', name: 'gaz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 10000, order: 3, archived: false, updatedAt: 0 },
-  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
-  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
-  { id: 'hipoteka', name: 'hipoteka', kind: 'tracker', defaultAmount: 0, order: 6, archived: false, updatedAt: 0 },
+  { id: 'pensja', name: 'pensja', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 10, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'czynsz', name: 'czynsz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 120000, order: 1, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'prad', name: 'prąd', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 20000, order: 2, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'gaz', name: 'gaz', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 10000, order: 3, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'kino', name: 'kino', kind: 'expense', accounting: 'regular', groupId: 'g-regular', defaultAmount: 0, order: 4, archived: true, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'oszcz', name: 'oszczędności', kind: 'expense', accounting: 'savings', groupId: 'g-savings', defaultAmount: 100000, order: 5, archived: false, method: 'manual', variable: false, updatedAt: 0 },
+  { id: 'hipoteka', name: 'hipoteka', kind: 'tracker', defaultAmount: 0, order: 6, archived: false, method: 'manual', variable: false, updatedAt: 0 },
 ]
 
 const e = (categoryId: string, paid: boolean, month = 12, year = 2026): Entry => ({
@@ -35,6 +35,7 @@ const e = (categoryId: string, paid: boolean, month = 12, year = 2026): Entry =>
   categoryId,
   year,
   month,
+  planned: 100,
   amount: 100,
   paid,
   method: null,

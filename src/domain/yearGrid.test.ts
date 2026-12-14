@@ -28,6 +28,7 @@ const e = (categoryId: string, month: number, amount: number, year = 2026): Entr
   categoryId,
   year,
   month,
+  planned: amount,
   amount,
   paid: false,
   method: null,

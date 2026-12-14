@@ -1,6 +1,6 @@
 import type { Grosze } from './money'
 import { nameKey } from './names'
-import type { Accounting, Category, ExpenseCategory, Group, Id, Timestamp } from './types'
+import type { Accounting, Category, ExpenseCategory, Group, Id, IncomeCategory, Timestamp, TrackerCategory } from './types'
 
 /** Etykiety rozliczenia (obliczenia) – osobne od grup prezentacji. */
 export const ACCOUNTING_LABELS: Record<Accounting, string> = {
@@ -109,17 +109,29 @@ export function resolveGroupId(groupName: string, groups: readonly Group[]): Id 
   return (byName(groupName) ?? byName(OTHER_GROUP_NAME) ?? sorted.at(-1))?.id
 }
 
-/** Kategoria wydatku sprzed wprowadzenia grup (schemat v1 bazy i kopii zapasowej). */
-export type LegacyExpenseCategory = Omit<ExpenseCategory, 'accounting' | 'groupId'> & { group: Accounting }
-export type LegacyCategory = Exclude<Category, ExpenseCategory> | LegacyExpenseCategory
+/** Kategoria sprzed pól dodanych w v2/v3 – tylko do migracji starych danych i kopii. */
+export type LegacyExpenseCategory = Omit<
+  ExpenseCategory,
+  'accounting' | 'groupId' | 'method' | 'variable' | 'deletedAt'
+> & { group: Accounting }
+export type LegacyCategory =
+  | Omit<IncomeCategory, 'method' | 'variable' | 'deletedAt'>
+  | Omit<TrackerCategory, 'method' | 'variable' | 'deletedAt'>
+  | LegacyExpenseCategory
 
-/** Migracja kategorii v1 → v2: `group` → `accounting` (bez zmian), grupa prezentacji wg mapowania. */
+/**
+ * Migracja kategorii ze starego formatu (baza v1/v2, kopia v1/v2) do bieżącego:
+ * `group` → `accounting` (bez zmian), grupa prezentacji wg mapowania, domyślne `method`/`variable`.
+ */
 export function migrateCategory(category: LegacyCategory | Category, groups: readonly Group[]): Category {
-  if (category.kind !== 'expense' || !('group' in category)) return category as Category
-  const { group, ...rest } = category
-  const groupId = groupIdForCategory(category.name, groups)
-  if (!groupId) throw new Error('Brak grup do przypisania kategorii.')
-  return { ...rest, accounting: group, groupId }
+  if (category.kind === 'expense' && 'group' in category) {
+    const { group, ...rest } = category
+    const groupId = groupIdForCategory(category.name, groups)
+    if (!groupId) throw new Error('Brak grup do przypisania kategorii.')
+    return { method: 'manual', variable: false, deletedAt: null, ...rest, accounting: group, groupId }
+  }
+  if ('method' in category && 'variable' in category) return category as Category
+  return { method: 'manual', variable: false, deletedAt: null, ...category }
 }
 
 // ---------- Sekcje list (Miesiąc, Rok, Kategorie) ----------

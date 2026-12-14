@@ -63,7 +63,14 @@ describe('DexieBudgetRepository – wpisy', () => {
     const second = await repo.upsertEntry(cell({ amount: -500, paid: true, method: 'manual', note: 'zwrot' }))
 
     expect(second).toMatchObject({ id: first.id, amount: -500, paid: true, method: 'manual', updatedAt: 5000 })
+    // Bez podanego planu aktualizacja zachowuje dotychczasowy plan.
+    expect(second.planned).toBe(first.planned)
     expect(await repo.listEntries(2026)).toEqual([second])
+  })
+
+  it('planned: przy tworzeniu = amount, jawnie podany wygrywa', async () => {
+    expect((await repo.upsertEntry(cell({ amount: 5000 }))).planned).toBe(5000)
+    expect((await repo.upsertEntry(cell({ amount: 6000, planned: 4000 }))).planned).toBe(4000)
   })
 
   it('różne miesiące, lata i kategorie to osobne wpisy; listEntries filtruje po roku', async () => {
@@ -74,11 +81,6 @@ describe('DexieBudgetRepository – wpisy', () => {
 
     expect(await repo.listEntries(2026)).toHaveLength(3)
     expect(await repo.listEntries(2025)).toHaveLength(1)
-  })
-
-  it('baza odrzuca duplikat (categoryId, year, month) zapisany z pominięciem upsert', async () => {
-    await repo.upsertEntry(cell())
-    await expect(db.entries.add({ ...cell(), id: 'inny', updatedAt: 0 })).rejects.toThrow()
   })
 
   it('upsertEntries zapisuje wiele wpisów naraz, aktualizując istniejące', async () => {
@@ -96,10 +98,19 @@ describe('DexieBudgetRepository – wpisy', () => {
   it('waliduje miesiąc i kwotę', async () => {
     await expect(repo.upsertEntry(cell({ month: 13 }))).rejects.toThrow(RangeError)
     await expect(repo.upsertEntry(cell({ amount: 12.5 }))).rejects.toThrow(RangeError)
+    await expect(repo.upsertEntry(cell({ planned: 12.5 }))).rejects.toThrow(RangeError)
   })
 })
 
 describe('DexieBudgetRepository – usuwanie i przywracanie wpisów', () => {
+  it('deleteEntry nie usuwa fizycznie – ustawia deletedAt (nagrobek)', async () => {
+    const march = await repo.upsertEntry(cell())
+    clock = 5000
+    await repo.deleteEntry(march.id)
+    expect(await db.entries.get(march.id)).toMatchObject({ deletedAt: 5000, updatedAt: 5000 })
+    expect(await repo.listEntries(2026)).toEqual([])
+  })
+
   it('deleteEntry usuwa tylko wskazany wpis', async () => {
     const march = await repo.upsertEntry(cell())
     await repo.upsertEntry(cell({ month: 4 }))
@@ -116,6 +127,15 @@ describe('DexieBudgetRepository – usuwanie i przywracanie wpisów', () => {
 
   it('deleteEntry nieistniejącego wpisu nie rzuca błędu', async () => {
     await expect(repo.deleteEntry('brak')).resolves.toBeUndefined()
+  })
+
+  it('upsert po usunięciu wskrzesza ten sam rekord (jeden aktywny wpis)', async () => {
+    const first = await repo.upsertEntry(cell())
+    await repo.deleteEntry(first.id)
+    clock = 7000
+    const again = await repo.upsertEntry(cell({ amount: 999 }))
+    expect(again).toMatchObject({ id: first.id, amount: 999, deletedAt: null, updatedAt: 7000 })
+    expect(await repo.listEntries(2026)).toEqual([again])
   })
 
   it('restoreEntry przywraca wpis z tym samym id', async () => {
@@ -193,10 +213,10 @@ describe('DexieBudgetRepository – zastępowanie miesięcy', () => {
 
   it('replaceMonths jest atomowe – błąd zapisu cofa usunięcie', async () => {
     await seed()
-    // Dwa razy ten sam klucz z różnych źródeł: zapis duplikatu w bulkAdd nie przejdzie przez unikalny indeks.
-    const bad = { ...cell({ month: 3 }), id: 'x', updatedAt: 0 }
     const original = db.entries.bulkAdd.bind(db.entries)
-    db.entries.bulkAdd = (async (items: unknown[]) => original([...(items as typeof bad[]), bad, { ...bad, id: 'y' }])) as typeof db.entries.bulkAdd
+    db.entries.bulkAdd = (async () => {
+      throw new Error('zapis nie powiódł się')
+    }) as unknown as typeof db.entries.bulkAdd
     await expect(repo.replaceMonths([{ year: 2026, month: 3 }], [cell({ month: 3 })], [])).rejects.toThrow()
     db.entries.bulkAdd = original
     expect(await repo.countMonthsData([{ year: 2026, month: 3 }])).toEqual({ entries: 2, budgets: 1 })
@@ -210,20 +230,32 @@ describe('DexieBudgetRepository – kopia zapasowa', () => {
     const budget = await repo.setMonthBudget(2026, 3, 500000)
     expect(await repo.exportAll()).toEqual({
       format: 'budget-app-backup',
-      version: 2,
+      version: 3,
       exportedAt: new Date(1000).toISOString(),
       groups: await repo.listGroups(),
       categories: [cat],
       entries: [entry],
       monthBudgets: [budget],
+      planRules: [],
+      accounts: [],
+      snapshots: [],
+      withdrawals: [],
+      goals: [],
+      settings: await repo.getSettings(),
     })
+  })
+
+  it('usuwa nagrobki z kopii', async () => {
+    const entry = await repo.upsertEntry(cell())
+    await repo.deleteEntry(entry.id)
+    expect((await repo.exportAll()).entries).toEqual([])
   })
 })
 
 describe('DexieBudgetRepository – grupy', () => {
   it('saveGroup tworzy i zmienia grupę; zły kolor odrzucony', async () => {
     const g = await repo.saveGroup({ name: 'Wakacje', order: 99, color: '#123abc' })
-    expect(g).toEqual({ id: expect.any(String), name: 'Wakacje', order: 99, color: '#123abc', updatedAt: 1000 })
+    expect(g).toEqual({ id: expect.any(String), name: 'Wakacje', order: 99, color: '#123abc', updatedAt: 1000, deletedAt: null })
     clock = 2000
     await repo.saveGroup({ ...g, name: 'Podróże' })
     expect((await repo.listGroups()).find((x) => x.id === g.id)).toMatchObject({ name: 'Podróże', updatedAt: 2000 })

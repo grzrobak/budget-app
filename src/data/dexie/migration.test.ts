@@ -83,7 +83,7 @@ async function createLegacyDb() {
   old.close()
 }
 
-describe('migracja bazy v1 → v2 (grupy prezentacji)', () => {
+describe('migracja bazy v1 → v3 (grupy, plan/rzeczywistość, soft delete)', () => {
   it('przenosi group → accounting, przypisuje grupy wg mapowania, nieznane → „Inne”', async () => {
     await createLegacyDb()
     const db = new BudgetDatabase(name)
@@ -122,11 +122,18 @@ describe('migracja bazy v1 → v2 (grupy prezentacji)', () => {
       ['nieznana', 'regular', 'Inne', false],
       ['ppk', 'tracker'],
     ])
-    // Pozostałe pola kategorii bez zmian.
-    expect(categories.find((c) => c.id === 'nieznana')).toMatchObject({ name: 'hobby', archived: true, defaultAmount: 5000 })
+    // Pozostałe pola kategorii bez zmian; nowe pola dostają domyślne wartości.
+    expect(categories.find((c) => c.id === 'nieznana')).toMatchObject({
+      name: 'hobby',
+      archived: true,
+      defaultAmount: 5000,
+      method: 'manual',
+      variable: false,
+      deletedAt: null,
+    })
   })
 
-  it('obliczenia identyczne przed i po migracji; wpisy i budżety nietknięte', async () => {
+  it('obliczenia identyczne przed i po migracji; wpisy dostają planned = amount', async () => {
     await createLegacyDb()
     const db = new BudgetDatabase(name)
     const repo = new DexieBudgetRepository(db)
@@ -137,17 +144,23 @@ describe('migracja bazy v1 → v2 (grupy prezentacji)', () => {
     ])
     db.close()
 
-    expect(entries.sort((a, b) => a.id.localeCompare(b.id))).toEqual([...legacyEntries].sort((a, b) => a.id.localeCompare(b.id)))
-    expect(budgets).toEqual(legacyBudgets)
+    const normalizedEntries = legacyEntries.map((e) => ({ ...e, planned: e.amount, deletedAt: null }))
+    expect(entries.sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      normalizedEntries.sort((a, b) => a.id.localeCompare(b.id)),
+    )
+    expect(budgets).toEqual(legacyBudgets.map((b) => ({ ...b, deletedAt: null })))
     const summary = yearSummary(2026, entries, categories, budgets)
     expect(summary.months.slice(0, 2)).toEqual(EXPECTED)
   })
 
-  it('nowa baza dostaje domyślne grupy od razu', async () => {
+  it('nowa baza dostaje domyślne grupy i ustawienia od razu', async () => {
     name = `fresh-${Math.random()}`
     const db = new BudgetDatabase(name)
-    const groups = await new DexieBudgetRepository(db).listGroups()
+    const repo = new DexieBudgetRepository(db)
+    const groups = await repo.listGroups()
+    const settings = await repo.getSettings()
     db.close()
     expect(groups).toHaveLength(12)
+    expect(settings.safetyBuffer).toBe(2500_00)
   })
 })
