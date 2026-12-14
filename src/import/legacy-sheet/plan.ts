@@ -1,5 +1,5 @@
-import type { Grosze } from '../domain/money'
-import type { ExpenseGroup, PaymentMethod } from '../domain/types'
+import type { Grosze } from '../../domain/money'
+import type { ExpenseGroup, PaymentMethod } from '../../domain/types'
 import { guessGroup, nameKey } from './cells'
 import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, SkippedNote, YearMonth } from './parseWorkbook'
 

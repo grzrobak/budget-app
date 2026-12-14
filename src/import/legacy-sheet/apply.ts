@@ -1,5 +1,5 @@
-import type { BudgetRepository, CategoryInput } from '../data/repository'
-import type { Category, Id } from '../domain/types'
+import type { BudgetRepository, CategoryInput } from '../../data/repository'
+import type { Category, Id } from '../../domain/types'
 import { nameKey } from './cells'
 import type { CategoryDraft, ImportPlan } from './plan'
 

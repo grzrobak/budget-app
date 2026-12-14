@@ -1,13 +1,13 @@
 import { useMemo, useState, type ChangeEvent } from 'react'
 import { read } from 'xlsx'
-import { repository } from '../data'
-import { formatPLN } from '../domain/money'
-import type { ExpenseGroup } from '../domain/types'
-import { applyImport, type ImportResult } from '../import/apply'
-import { parseWorkbook, type ParsedSheet } from '../import/parseWorkbook'
-import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan, type SkippedNoteDraft } from '../import/plan'
-import { compareWithSheet, FIELD_LABELS, type ValidationReport } from '../import/validate'
-import { monthLabel } from './months'
+import { repository } from '../../data'
+import { formatPLN } from '../../domain/money'
+import type { ExpenseGroup } from '../../domain/types'
+import { applyImport, type ImportResult } from './apply'
+import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
+import { buildImportPlan, findConflicts, type CategoryDraft, type ImportPlan, type SkippedNoteDraft } from './plan'
+import { compareWithSheet, FIELD_LABELS, type ValidationReport } from './validate'
+import { monthLabel } from '../../ui/months'
 
 const GROUP_LABELS: Record<ExpenseGroup, string> = {
   regular: 'zwykłe',
@@ -23,7 +23,7 @@ interface Done {
   skippedNotes: SkippedNoteDraft[]
 }
 
-export default function ImportScreen() {
+export default function LegacySheetImportScreen() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [sheets, setSheets] = useState<ParsedSheet[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -98,7 +98,7 @@ export default function ImportScreen() {
 
   return (
     <section className="import">
-      <h2>Import z arkusza</h2>
+      <h2>Import z arkusza (format własny)</h2>
       <p className="hint">Plik jest czytany wyłącznie w przeglądarce i nigdzie nie jest wysyłany.</p>
       <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onFile} />
       {error && <p role="alert" className="error">{error}</p>}

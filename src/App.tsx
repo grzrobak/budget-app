@@ -1,16 +1,14 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import MonthScreen from './ui/month/MonthScreen'
+import SettingsScreen from './ui/settings/SettingsScreen'
 import YearPreview from './ui/YearPreview'
 
-// SheetJS jest duży – ładujemy go dopiero po wejściu na ekran importu.
-const ImportScreen = lazy(() => import('./ui/ImportScreen'))
-
-type Screen = 'month' | 'year' | 'import'
+type Screen = 'month' | 'year' | 'settings'
 
 const SCREENS: [Screen, string][] = [
   ['month', 'Miesiąc'],
   ['year', 'Rok'],
-  ['import', 'Import'],
+  ['settings', 'Ustawienia'],
 ]
 
 export default function App() {
@@ -30,11 +28,7 @@ export default function App() {
       </header>
       {screen === 'month' && <MonthScreen />}
       {screen === 'year' && <YearPreview />}
-      {screen === 'import' && (
-        <Suspense fallback={<p>Wczytywanie…</p>}>
-          <ImportScreen />
-        </Suspense>
-      )}
+      {screen === 'settings' && <SettingsScreen />}
     </main>
   )
 }

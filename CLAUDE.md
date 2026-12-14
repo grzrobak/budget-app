@@ -29,16 +29,23 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
   - Zmiana schematu = nowa `version()` w `src/data/dexie/db.ts`, nigdy edycja istniejącej.
   - Usuwanie wpisu nie pyta o potwierdzenie – UI pokazuje powiadomienie z „Cofnij” (`restoreEntry` przywraca ten sam id).
-- `src/import/` – import z pliku xlsx (SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm). Plik jest czytany wyłącznie w przeglądarce.
+- `src/import/legacy-sheet/` – „Import z arkusza (format własny)”, w Ustawieniach. **To narzędzie migracyjne dla jednego, konkretnego pliku** (dotychczasowy arkusz właściciela, z jego układem wierszy, etykiet i formuł), a nie ogólny import xlsx ani ścieżka startowa produktu. Nie rozbudowujemy go pod inne układy arkuszy.
+  - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/ui/settings/SettingsScreen.tsx`. SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
+  - SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm. Plik jest czytany wyłącznie w przeglądarce.
+  - `index.ts` – punkt wejścia (ekran `LegacySheetImportScreen`)
   - `parseWorkbook.ts` – arkusz → wiersze, budżety i wartości referencyjne; miesiące z dat w D1, F1, H1…, sekcje po etykietach w kolumnie A
   - `formula.ts` – analiza formuły „Zostaje” (SUM, +, −): przychód odejmowany albo spoza SUM → wpis z `includeInBalance = false`
   - notatki przy pustej kwocie nie tworzą wpisu, ale trafiają do raportu „pominięte notatki”
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy
   - `apply.ts` – zapis przez `BudgetRepository`; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
-- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`YearPreview`), „Import” (ładowany leniwie, żeby SheetJS nie trafiał do głównego pakietu)
+- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`YearPreview`), „Ustawienia” (`settings/`, stamtąd narzędzia takie jak import z arkusza)
   - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast
 - `public/` – ikony i statyczne zasoby PWA
+
+## Kierunek produktu
+- Na start nowy użytkownik dostanie **kreator planu roku z szablonem kategorii** (jeszcze niezaimplementowany). To docelowa ścieżka rozpoczęcia pracy z aplikacją.
+- Import z arkusza (`src/import/legacy-sheet`) służy tylko do jednorazowej migracji danych właściciela; nowe funkcje nie mogą od niego zależeć ani zakładać, że dane pochodzą z arkusza.
 
 ## Dziedzina (jak działa arkusz)
 - Jeden arkusz = jeden rok. Wiersze to pozycje (kategorie), kolumny to miesiące.

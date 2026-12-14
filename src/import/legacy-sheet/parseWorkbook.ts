@@ -1,7 +1,7 @@
 import { SSF, utils, type CellObject, type WorkBook, type WorkSheet } from 'xlsx'
-import type { Grosze } from '../domain/money'
-import type { MonthSummary } from '../domain/summary'
-import type { Month, PaymentMethod } from '../domain/types'
+import type { Grosze } from '../../domain/money'
+import type { MonthSummary } from '../../domain/summary'
+import type { Month, PaymentMethod } from '../../domain/types'
 import { labelKey, parseAmountCell, parseStatus, type CellValue } from './cells'
 import { cellKey, formulaCoefficients } from './formula'
 
