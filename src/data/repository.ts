@@ -1,0 +1,44 @@
+import type { Grosze } from '../domain/money'
+import type { Category, DistributiveOmit, Entry, Id, Month, MonthBudget } from '../domain/types'
+
+/** Nowa kategoria (bez id) albo zmiana istniejącej (z id). `updatedAt` ustawia repozytorium. */
+export type CategoryInput = DistributiveOmit<Category, 'id' | 'updatedAt'> & { id?: Id }
+
+/** Dane komórki (kategoria × miesiąc). Wpis jest identyfikowany przez (categoryId, year, month). */
+export type EntryInput = Omit<Entry, 'id' | 'updatedAt'>
+
+/**
+ * Jedyny punkt dostępu UI do danych. UI nie woła Dexie bezpośrednio –
+ * dzięki temu można podmienić/rozszerzyć implementację (np. o synchronizację z chmurą)
+ * bez przepisywania ekranów.
+ *
+ * Każdy zapis nadaje rekordowi trwałe id (UUID) przy tworzeniu i aktualizuje `updatedAt`.
+ */
+export interface BudgetRepository {
+  /** Wszystkie kategorie (także zarchiwizowane), posortowane po `order`. */
+  listCategories(): Promise<Category[]>
+  /** Tworzy kategorię (bez id) albo zastępuje istniejącą (z id). */
+  saveCategory(input: CategoryInput): Promise<Category>
+
+  /** Wszystkie wpisy z danego roku. */
+  listEntries(year: number): Promise<Entry[]>
+  /** Tworzy albo aktualizuje wpis dla (categoryId, year, month); id istniejącego wpisu się nie zmienia. */
+  upsertEntry(input: EntryInput): Promise<Entry>
+
+  /** Budżety miesięczne z danego roku. */
+  listMonthBudgets(year: number): Promise<MonthBudget[]>
+  /** Ustawia kwotę „budżet” dla miesiąca; id istniejącego rekordu się nie zmienia. */
+  setMonthBudget(year: number, month: Month, amount: Grosze): Promise<MonthBudget>
+}
+
+export function assertMonth(month: Month): void {
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new RangeError(`Miesiąc musi być liczbą 1–12, otrzymano: ${month}`)
+  }
+}
+
+export function assertAmount(amount: Grosze): void {
+  if (!Number.isSafeInteger(amount)) {
+    throw new RangeError(`Kwota musi być całkowitą liczbą groszy, otrzymano: ${amount}`)
+  }
+}

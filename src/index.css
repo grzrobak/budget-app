@@ -31,3 +31,32 @@ h1 {
   color: var(--color-primary);
   font-size: 1.75rem;
 }
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.summary {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary th,
+.summary td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid #e3e3e3;
+  white-space: nowrap;
+}
+
+.summary td {
+  text-align: right;
+}
+
+.summary tbody th {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--color-bg);
+}

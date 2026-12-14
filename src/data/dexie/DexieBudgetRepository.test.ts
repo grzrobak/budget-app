@@ -1,0 +1,104 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BudgetDatabase } from './db'
+import { DexieBudgetRepository } from './DexieBudgetRepository'
+import type { EntryInput } from '../repository'
+
+let db: BudgetDatabase
+let repo: DexieBudgetRepository
+let clock: number
+let ids: number
+
+beforeEach(() => {
+  db = new BudgetDatabase(`test-${Math.random()}`)
+  clock = 1000
+  ids = 0
+  repo = new DexieBudgetRepository(db, { now: () => clock, newId: () => `id-${++ids}` })
+})
+
+afterEach(async () => {
+  await db.delete()
+})
+
+const cell = (over: Partial<EntryInput> = {}): EntryInput => ({
+  categoryId: 'cat-1',
+  year: 2026,
+  month: 3,
+  amount: 12000,
+  paid: false,
+  method: null,
+  note: '',
+  ...over,
+})
+
+describe('DexieBudgetRepository – kategorie', () => {
+  it('nadaje id i updatedAt nowej kategorii, aktualizacja zachowuje id', async () => {
+    const created = await repo.saveCategory({
+      name: 'czynsz',
+      kind: 'expense',
+      group: 'regular',
+      defaultAmount: 120000,
+      order: 2,
+      archived: false,
+    })
+    expect(created).toMatchObject({ id: 'id-1', updatedAt: 1000 })
+
+    clock = 2000
+    const updated = await repo.saveCategory({ ...created, archived: true })
+    expect(updated).toMatchObject({ id: 'id-1', updatedAt: 2000, archived: true })
+    expect(await repo.listCategories()).toEqual([updated])
+  })
+
+  it('zwraca kategorie posortowane po order', async () => {
+    await repo.saveCategory({ name: 'B', kind: 'tracker', defaultAmount: 0, order: 2, archived: false })
+    await repo.saveCategory({ name: 'A', kind: 'income', includeInBalance: true, defaultAmount: 0, order: 1, archived: false })
+    expect((await repo.listCategories()).map((c) => c.name)).toEqual(['A', 'B'])
+  })
+})
+
+describe('DexieBudgetRepository – wpisy', () => {
+  it('upsert tworzy jeden wpis na (categoryId, year, month) i zachowuje jego id', async () => {
+    const first = await repo.upsertEntry(cell())
+    clock = 5000
+    const second = await repo.upsertEntry(cell({ amount: -500, paid: true, method: 'manual', note: 'zwrot' }))
+
+    expect(second).toMatchObject({ id: first.id, amount: -500, paid: true, method: 'manual', updatedAt: 5000 })
+    expect(await repo.listEntries(2026)).toEqual([second])
+  })
+
+  it('różne miesiące, lata i kategorie to osobne wpisy; listEntries filtruje po roku', async () => {
+    await repo.upsertEntry(cell())
+    await repo.upsertEntry(cell({ month: 4 }))
+    await repo.upsertEntry(cell({ categoryId: 'cat-2' }))
+    await repo.upsertEntry(cell({ year: 2025 }))
+
+    expect(await repo.listEntries(2026)).toHaveLength(3)
+    expect(await repo.listEntries(2025)).toHaveLength(1)
+  })
+
+  it('baza odrzuca duplikat (categoryId, year, month) zapisany z pominięciem upsert', async () => {
+    await repo.upsertEntry(cell())
+    await expect(db.entries.add({ ...cell(), id: 'inny', updatedAt: 0 })).rejects.toThrow()
+  })
+
+  it('waliduje miesiąc i kwotę', async () => {
+    await expect(repo.upsertEntry(cell({ month: 13 }))).rejects.toThrow(RangeError)
+    await expect(repo.upsertEntry(cell({ amount: 12.5 }))).rejects.toThrow(RangeError)
+  })
+})
+
+describe('DexieBudgetRepository – budżet miesięczny', () => {
+  it('ustawia i nadpisuje budżet miesiąca, zachowując id', async () => {
+    const first = await repo.setMonthBudget(2026, 3, 500000)
+    clock = 3000
+    const second = await repo.setMonthBudget(2026, 3, 450000)
+    await repo.setMonthBudget(2026, 1, 500000)
+    await repo.setMonthBudget(2025, 3, 400000)
+
+    expect(second).toMatchObject({ id: first.id, amount: 450000, updatedAt: 3000 })
+    expect((await repo.listMonthBudgets(2026)).map((b) => [b.month, b.amount])).toEqual([
+      [1, 500000],
+      [3, 450000],
+    ])
+  })
+})

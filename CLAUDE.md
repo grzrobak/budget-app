@@ -21,6 +21,12 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 
 ## Struktura
 - `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
+  - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Entry`, `MonthBudget`
+  - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
+- `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
+  - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
+  - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
+  - Zmiana schematu = nowa `version()` w `src/data/dexie/db.ts`, nigdy edycja istniejącej.
 - `src/` – UI (React)
 - `public/` – ikony i statyczne zasoby PWA
 
