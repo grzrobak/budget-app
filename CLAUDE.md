@@ -26,7 +26,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
   - `newYear.ts` – „Nowy rok”: wiersze podglądu (niezarchiwizowane kategorie; salda domyślnie odznaczone) i plan: kwota w każdym miesiącu jako niezapłacona, budżet = grudzień poprzedniego roku; istniejących wpisów/budżetów nie nadpisuje
   - `categoryOrder.ts` – przesuwanie kategorii w obrębie grupy; `names.ts` – `nameKey`, `categoryNameError` (nazwa unikalna w obrębie rodzaju)
-  - `yearGrid.ts` – tabela ekranu „Rok”: kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
+  - `yearGrid.ts` – tabela ekranu „Rok” (widoczne: kategorie z wpisem w tym roku, także zarchiwizowane, oraz niezarchiwizowane w roku bieżącym i przyszłych; puste grupy pomijane): kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
   - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
   - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
@@ -45,7 +45,8 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `formula.ts` – analiza formuły „Zostaje” (SUM, +, −): przychód odejmowany albo spoza SUM → wpis z `includeInBalance = false`
   - notatki przy pustej kwocie nie tworzą wpisu, ale trafiają do raportu „pominięte notatki”
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy; wydatki dostają rozliczenie (`guessAccounting`) i grupę wg mapowania z `src/domain/groups` (zmienialne w podglądzie; istniejąca kategoria domyślnie zostaje w swojej grupie)
-  - `apply.ts` – zapis przez `BudgetRepository` w jednym z dwóch trybów; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
+  - `archive.ts` – archiwizacja po imporcie: kategoria jest „aktualna”, jeśli jest wierszem (choćby bez kwot) w arkuszu najnowszego importowanego roku → `archived = false`, pozostałe (także spoza pliku) → `archived = true`; kategorie z wpisami po tym roku nie są archiwizowane. W podglądzie listy „do zarchiwizowania / do przywrócenia” z „Archiwizuj nieużywane” i odznaczaniem pozycji.
+  - `apply.ts` – zapis przez `BudgetRepository` w jednym z dwóch trybów (+ wybrana archiwizacja); `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
     - „Zastąp dane z importowanych miesięcy” (domyślny): potwierdzenie z liczbą danych do usunięcia → pobranie kopii zapasowej JSON (`exportAll`) → `replaceMonths` w jednej transakcji usuwa wpisy i budżety ze wszystkich miesięcy wybranych arkuszy i zapisuje import. Istniejące kategorie są łączone po nazwie i **nie są zmieniane**; nowe dostają ustawienia z podglądu.
     - „Dodaj do istniejących”: upsert; ręczne wpisy zostają (walidacja może pokazać różnice), dopasowane kategorie dostają ustawienia z podglądu.
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
@@ -84,6 +85,12 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 
 ### Trackery (wiersze informacyjne)
 Pod podsumowaniami arkusz ma wiersze informacyjne: np. saldo kredytu, stan oszczędności, zadłużenie karty, oszczędności emerytalne. Każdy ma wartość i notatkę na każdy miesiąc i **nie wpływa na podsumowania**.
+
+### Widoczność kategorii
+- Miesiąc: tylko kategorie z wpisem w danym miesiącu.
+- Rok: kategorie z wpisem w tym roku (zarchiwizowane bez wyróżnienia – to historia) + niezarchiwizowane, jeśli rok bieżący lub przyszły.
+- „Dodaj pozycję”, „Nowy rok”, domyślna lista w Kategoriach: tylko niezarchiwizowane (w Kategoriach przełącznik „Pokaż zarchiwizowane” z „Przywróć”).
+- Grupa bez widocznych kategorii nie pokazuje się w danym widoku.
 
 ## Zasady
 - **Repozytorium jest publiczne** (GitHub, strona na GitHub Pages). W kodzie, testach, fixture'ach, komunikatach commitów i dokumentacji nie ma żadnych imion, nazw pozycji ani notatek z arkusza właściciela ani kwot z jego danych. Przykłady i dane testowe są zmyślone; reguły dopasowania (np. domyślne grupy w `src/domain/groups.ts`) używają wyłącznie ogólnych słów. Konkretne pozycje właściciela przypisuje się ręcznie w aplikacji (podgląd importu, ekran Kategorie).

@@ -1136,3 +1136,37 @@ button.icon {
   max-width: 28rem;
   margin-bottom: 0.5rem;
 }
+
+/* ---------- Import: archiwizacja ---------- */
+
+.archive-plan {
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.9rem 0.75rem;
+  margin: 1rem 0;
+}
+
+.archive-plan legend {
+  font-weight: 600;
+}
+
+.archive-lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.archive-lists h4 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+.archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.show-archived {
+  margin-top: 1.25rem;
+}

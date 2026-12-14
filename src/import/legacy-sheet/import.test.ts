@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { BudgetDatabase } from '../../data/dexie/db'
 import { DexieBudgetRepository } from '../../data/dexie/DexieBudgetRepository'
+import type { Category } from '../../domain/types'
+import { archivePlan } from './archive'
 import { applyImport } from './apply'
 import { guessAccounting, parseAmountCell, parseStatus } from './cells'
 import { parseWorkbook, type ParsedRow, type ParsedSheet } from './parseWorkbook'
@@ -101,7 +103,9 @@ describe('parseWorkbook', () => {
       'income:800+',
       'tracker:hipoteka',
       'tracker:karta',
+      'tracker:PPK',
     ])
+    expect(byName('2026').rows.find((r) => r.name === 'PPK')?.cells).toEqual([])
     // Brak „Dochód” → przychody do „Zostaje”; brak „nadwyżka” → trackery poniżej „budżet”.
     expect(kinds(byName('Nowy 2021'))).toEqual(['expense:Czynsz', 'expense:nadpłata dom letni', 'income:pensja', 'tracker:PPK'])
   })
@@ -431,6 +435,65 @@ describe('tryb „Zastąp dane z importowanych miesięcy”', () => {
     // Wybór w podglądzie wygrywa.
     expect(cats.find((c) => c.name === 'prąd')).toMatchObject({ groupId: groupId('Samochód') })
     expect((await repo.listEntries(2026)).some((x) => x.categoryId === parking.id && x.month === 2)).toBe(true)
+    await db.delete()
+  })
+})
+
+describe('archiwizacja po imporcie', () => {
+  const cat = (name: string, kind: Category['kind'], archived: boolean, id = name): Category =>
+    ({ id, name, kind, archived, defaultAmount: 0, order: 1, updatedAt: 0, ...(kind === 'expense' ? { accounting: 'regular', groupId: 'g' } : kind === 'income' ? { includeInBalance: true } : {}) }) as Category
+
+  it('aktualna = wiersz w arkuszu najnowszego roku, także bez kwot; dotyczy wszystkich rodzajów', () => {
+    const plan = buildImportPlan(parsed)
+    expect(plan.latestYear).toBe(2026)
+    const current = (key: string) => plan.categories.find((c) => c.key === key)?.current
+    expect(current('tracker:ppk')).toBe(true) // w 2026 tylko pusty wiersz
+    expect(current('expense:czynsz')).toBe(true)
+    expect(current('income:800+')).toBe(true)
+    expect(current('expense:nadpłata dom letni')).toBe(false) // tylko w 2021
+    // Najnowszy importowany rok zależy od wyboru arkuszy.
+    const old = buildImportPlan([byName('Nowy 2021')])
+    expect(old.latestYear).toBe(2021)
+    expect(old.categories.every((c) => c.current)).toBe(true)
+  })
+
+  it('listy do archiwizacji i przywrócenia; kategorie spoza pliku też; używane później – nie', () => {
+    const plan = buildImportPlan(parsed)
+    const existing = [
+      cat('PPK', 'tracker', true), // aktualna, zarchiwizowana → przywróć
+      cat('Czynsz', 'expense', false), // aktualna → bez zmian
+      cat('parking', 'expense', false), // spoza pliku → archiwizuj
+      cat('stare', 'expense', true), // już zarchiwizowana → bez zmian
+      cat('rower', 'expense', false), // spoza pliku, ale wpisy w 2027 → zostaje
+    ]
+    const result = archivePlan(plan, existing, new Set(['rower']))
+    expect(result.toRestore.map((c) => [c.key, c.categoryId])).toEqual([['tracker:ppk', 'PPK']])
+    expect(result.toArchive.map((c) => [c.key, c.categoryId])).toEqual([
+      ['expense:nadpłata dom letni', null], // nowa z importu, tylko w 2021
+      ['expense:parking', 'parking'],
+    ])
+  })
+
+  it('zapis: archiwizuje i przywraca tylko wybrane (także w trybie „zastąp”)', async () => {
+    const db = new BudgetDatabase(`archive-${Math.random()}`)
+    const repo = new DexieBudgetRepository(db)
+    const groups = await repo.listGroups()
+    const base = { kind: 'expense' as const, accounting: 'regular' as const, groupId: groups[0]!.id, defaultAmount: 0, order: 1 }
+    const parking = await repo.saveCategory({ ...base, name: 'parking', archived: false })
+    const rower = await repo.saveCategory({ ...base, name: 'rower', archived: false })
+    const ppk = await repo.saveCategory({ name: 'PPK', kind: 'tracker', defaultAmount: 0, order: 2, archived: true })
+
+    const result = await applyImport(buildImportPlan(parsed), repo, 'replace', {
+      archive: ['expense:nadpłata dom letni', 'expense:parking'], // „rower” odznaczony w podglądzie
+      restore: ['tracker:ppk'],
+    })
+    expect([result.archived, result.restored]).toEqual([2, 1])
+    const byId = new Map((await repo.listCategories()).map((c) => [c.id, c]))
+    expect(byId.get(parking.id)!.archived).toBe(true)
+    expect(byId.get(rower.id)!.archived).toBe(false)
+    expect(byId.get(ppk.id)!.archived).toBe(false)
+    expect([...byId.values()].find((c) => c.name === 'nadpłata dom letni')!.archived).toBe(true)
+    expect([...byId.values()].find((c) => c.name === 'czynsz')!.archived).toBe(false)
     await db.delete()
   })
 })

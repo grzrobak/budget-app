@@ -44,6 +44,7 @@ export function buildFakeWorkbook(): WorkBook {
         ['nadwyżka', null, null, 670, null, 850.5, null, null, null],
         ['hipoteka', null, null, 250000, null, 249000, 'nadpłata', null, 'spłacona?'],
         ['karta', null, null, 1200, 'saldo', 900, null, null, null],
+        ['PPK'], // wiersz bez żadnej kwoty – kategoria nadal „aktualna”
       ],
       {
         F1: { t: 'n', v: serial(2026, 2), f: 'EDATE(D1,1)', z: 'yyyy-mm-dd' },

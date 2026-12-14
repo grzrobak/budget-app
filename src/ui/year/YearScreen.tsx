@@ -48,7 +48,7 @@ export default function YearScreen() {
     const budgets = MONTHS.map((m) => data.budgets.find((b) => b.month === m)?.amount ?? null)
     const nadwyzka = summary.months.map((s, i) => (budgets[i] === null ? null : s.nadwyzka))
     return {
-      sections: yearGrid(data.categories, data.groups, data.entries, year),
+      sections: yearGrid(data.categories, data.groups, data.entries, year, currentYear),
       summary,
       budgets,
       nadwyzka,

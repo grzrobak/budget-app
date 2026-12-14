@@ -6,6 +6,7 @@ import { ACCOUNTING_LABELS, ACCOUNTING_ORDER } from '../../domain/groups'
 import type { Accounting, Category, Group } from '../../domain/types'
 import type { MonthsDataCount } from '../../data/repository'
 import { downloadBackup } from '../../ui/backupActions'
+import { archivePlan, type ArchiveCandidate } from './archive'
 import { applyImport, draftGroupId, type ImportMode, type ImportResult } from './apply'
 import { nameKey } from './cells'
 import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
@@ -36,12 +37,18 @@ export default function LegacySheetImportScreen() {
   /** Kategorie, które już są w bazie, po kluczu (rodzaj:nazwa). */
   const [existing, setExisting] = useState<Map<string, Category>>(new Map())
   const [groups, setGroups] = useState<Group[]>([])
+  /** Lata, w których kategoria ma wpisy – do ochrony kategorii używanych po najnowszym importowanym roku. */
+  const [entryYears, setEntryYears] = useState<{ categoryId: string; year: number }[]>([])
+  const [archiveUnused, setArchiveUnused] = useState(true)
+  /** Pozycje odznaczone na listach archiwizacji / przywracania. */
+  const [archiveSkip, setArchiveSkip] = useState<Set<string>>(new Set())
 
   useEffect(() => {
-    Promise.all([repository.listCategories(), repository.listGroups()])
-      .then(([cats, gs]) => {
+    Promise.all([repository.listCategories(), repository.listGroups(), repository.exportAll()])
+      .then(([cats, gs, all]) => {
         setExisting(new Map(cats.map((c) => [`${c.kind}:${nameKey(c.name)}`, c])))
         setGroups(gs)
+        setEntryYears(all.entries.map((e) => ({ categoryId: e.categoryId, year: e.year })))
       })
       .catch((e: unknown) => setError(String(e)))
   }, [done])
@@ -54,6 +61,8 @@ export default function LegacySheetImportScreen() {
     setConfirm(null)
     setWinners({})
     setOverrides({})
+    setArchiveUnused(true)
+    setArchiveSkip(new Set())
     try {
       // Plik jest czytany lokalnie – nie opuszcza przeglądarki.
       const wb = read(await file.arrayBuffer(), { type: 'array' })
@@ -74,6 +83,24 @@ export default function LegacySheetImportScreen() {
     const p = buildImportPlan(chosen, winners)
     return { ...p, categories: p.categories.map((c) => ({ ...c, ...overrides[c.key] })) }
   }, [chosen, winners, overrides])
+
+  const archive = useMemo(() => {
+    const usedAfter = new Set(
+      entryYears.filter((e) => plan.latestYear !== null && e.year > plan.latestYear).map((e) => e.categoryId),
+    )
+    return archivePlan(plan, [...existing.values()], usedAfter)
+  }, [plan, existing, entryYears])
+  const archiveSelection = {
+    archive: archiveUnused ? archive.toArchive.filter((c) => !archiveSkip.has(c.key)).map((c) => c.key) : [],
+    restore: archiveUnused ? archive.toRestore.filter((c) => !archiveSkip.has(c.key)).map((c) => c.key) : [],
+  }
+  const toggleSkip = (key: string) =>
+    setArchiveSkip((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
   const toggleSheet = (name: string) =>
     setSelected((prev) => {
@@ -105,7 +132,7 @@ export default function LegacySheetImportScreen() {
         // Kopia zapasowa całej bazy przed usunięciem czegokolwiek; błąd przerywa import.
         await downloadBackup()
       }
-      const result = await applyImport(plan, repository, mode)
+      const result = await applyImport(plan, repository, mode, archiveSelection)
       const categories = await repository.listCategories()
       const entries = (await Promise.all(result.years.map((y) => repository.listEntries(y)))).flat()
       const budgets = (await Promise.all(result.years.map((y) => repository.listMonthBudgets(y)))).flat()
@@ -320,6 +347,27 @@ export default function LegacySheetImportScreen() {
             {plan.skippedNotes.length > 0 && ` Notatki przy pustej kwocie (pokazane po imporcie): ${plan.skippedNotes.length}.`}
           </p>
 
+          {(archive.toArchive.length > 0 || archive.toRestore.length > 0) && (
+            <fieldset className="archive-plan">
+              <legend>Archiwizacja kategorii</legend>
+              <p className="hint">
+                Aktualne są kategorie z arkusza najnowszego importowanego roku ({plan.latestYear}) – także wiersze bez
+                kwot. Pozostałe znikną z list (Miesiąc, Rok bieżący, Dodaj pozycję, Nowy rok), ale ich historia zostaje.
+                Kategorie z wpisami po {plan.latestYear} nie są archiwizowane.
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={archiveUnused} onChange={(e) => setArchiveUnused(e.target.checked)} />
+                Archiwizuj nieużywane
+              </label>
+              {archiveUnused && (
+                <div className="archive-lists">
+                  <ArchiveList title="Do zarchiwizowania" items={archive.toArchive} skip={archiveSkip} onToggle={toggleSkip} />
+                  <ArchiveList title="Do przywrócenia" items={archive.toRestore} skip={archiveSkip} onToggle={toggleSkip} />
+                </div>
+              )}
+            </fieldset>
+          )}
+
           <fieldset className="choice import-mode">
             <legend>Tryb importu</legend>
             <label>
@@ -386,6 +434,8 @@ function ImportReport({ done: { result, report, skippedNotes } }: { done: Done }
         {result.mode === 'replace'
           ? `${result.categoriesKept} istniejących bez zmian`
           : `${result.categoriesUpdated} zaktualizowanych`}
+        {result.archived + result.restored > 0 &&
+          `; zarchiwizowano ${result.archived}, przywrócono ${result.restored}`}
         . Wpisy: {result.entries}. Budżety miesięczne: {result.budgets}. Lata: {result.years.join(', ')}.
       </p>
       <h3>Porównanie z podsumowaniami arkusza</h3>
@@ -458,5 +508,38 @@ function ImportReport({ done: { result, report, skippedNotes } }: { done: Done }
         </>
       )}
     </>
+  )
+}
+
+const KIND_LABELS: Record<ArchiveCandidate['kind'], string> = { expense: 'wydatek', income: 'przychód', tracker: 'saldo' }
+
+function ArchiveList({
+  title,
+  items,
+  skip,
+  onToggle,
+}: {
+  title: string
+  items: ArchiveCandidate[]
+  skip: ReadonlySet<string>
+  onToggle: (key: string) => void
+}) {
+  if (items.length === 0) return null
+  return (
+    <div>
+      <h4>
+        {title} ({items.filter((c) => !skip.has(c.key)).length} z {items.length})
+      </h4>
+      <ul className="archive-list">
+        {items.map((c) => (
+          <li key={c.key}>
+            <label className="check">
+              <input type="checkbox" checked={!skip.has(c.key)} onChange={() => onToggle(c.key)} />
+              {c.name} <small className="hint">· {KIND_LABELS[c.kind]}{c.categoryId === null ? ' · nowa z importu' : ''}</small>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

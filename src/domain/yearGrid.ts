@@ -19,13 +19,17 @@ export interface YearGridSection extends SectionInfo {
 
 /**
  * Tabela roku jak w arkuszu: Przychody, wydatki wg grup prezentacji, Salda; 12 miesięcy i suma roczna,
- * z sumą każdej sekcji. Pokazujemy kategorie niezarchiwizowane oraz zarchiwizowane, które mają wpisy w tym roku.
+ * z sumą każdej sekcji. Widoczne kategorie:
+ * - każda z jakimkolwiek wpisem w tym roku (także zarchiwizowana – to historia, bez wyróżnienia),
+ * - niezarchiwizowane bez wpisów – tylko w roku bieżącym i przyszłych (do planowania).
+ * Sekcje (grupy) bez widocznych kategorii są pomijane.
  */
 export function yearGrid(
   categories: readonly Category[],
   groups: readonly Group[],
   entries: readonly Entry[],
   year: number,
+  currentYear: number,
 ): YearGridSection[] {
   const byCategory = new Map<string, (Entry | undefined)[]>()
   for (const e of entries) {
@@ -38,7 +42,7 @@ export function yearGrid(
   const rows: YearGridRow[] = []
   for (const category of [...categories].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'pl'))) {
     const cells = byCategory.get(category.id)
-    if (category.archived && !cells) continue
+    if (!cells && (category.archived || year < currentYear)) continue
     const filled = cells ?? Array.from({ length: 12 }, () => undefined)
     const total = category.kind === 'tracker' ? null : filled.reduce((sum, e) => sum + (e?.amount ?? 0), 0)
     rows.push({ category, cells: filled, total })

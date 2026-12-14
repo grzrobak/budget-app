@@ -22,6 +22,8 @@ export interface CategoryDraft {
   defaultAmount: Grosze
   order: number
   years: number[]
+  /** „Aktualna”: jest wierszem (choćby bez kwot) w arkuszu najnowszego importowanego roku. */
+  current: boolean
 }
 
 export interface EntryDraft extends YearMonth {
@@ -44,6 +46,8 @@ export interface ReferenceDraft extends SheetReference {
 export interface ImportPlan {
   /** Wszystkie (rok, miesiąc) z wybranych arkuszy – w trybie „zastąp” ich dane są czyszczone. */
   months: YearMonth[]
+  /** Najnowszy importowany rok (największy rok arkusza); `null`, gdy nic nie wybrano. */
+  latestYear: number | null
   categories: CategoryDraft[]
   entries: EntryDraft[]
   budgets: ParsedBudget[]
@@ -131,10 +135,15 @@ export function buildImportPlan(
         defaultAmount: row.defaultAmount,
         order: drafts.size + 1,
         years: [year],
+        current: false,
       })
     }
   }
-  for (const d of drafts.values()) d.years.sort((a, b) => b - a)
+  const latestYear = usable.length > 0 ? Math.max(...usable.map(sheetMaxYear)) : null
+  for (const d of drafts.values()) {
+    d.years.sort((a, b) => b - a)
+    d.current = d.years.includes(latestYear!)
+  }
 
   // Wpisy – tylko z arkusza, który „posiada” dany miesiąc.
   const entries = new Map<string, EntryDraft>()
@@ -178,6 +187,7 @@ export function buildImportPlan(
 
   return {
     months,
+    latestYear,
     categories: [...drafts.values()],
     entries: [...entries.values()],
     budgets,

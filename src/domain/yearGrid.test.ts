@@ -47,7 +47,7 @@ const entries = [
   e('czynsz', 1, 999999, 2025), // inny rok
 ]
 
-const grid = yearGrid(categories, groups, entries, 2026)
+const grid = yearGrid(categories, groups, entries, 2026, 2026)
 const row = (id: string) => grid.flatMap((s) => s.rows).find((r) => r.category.id === id)!
 
 describe('yearGrid', () => {
@@ -92,5 +92,28 @@ describe('yearGrid', () => {
     expect(row('prad').total).toBe(15000)
     expect(row('biuro').total).toBe(0)
     expect(row('hipoteka').total).toBeNull()
+  })
+})
+
+describe('yearGrid – widoczność w roku bieżącym, przeszłym i przyszłym', () => {
+  const ids = (g: ReturnType<typeof yearGrid>) => g.flatMap((s) => s.rows.map((r) => r.category.id)).sort()
+
+  it('rok bieżący: niezarchiwizowane (także bez wpisów) + zarchiwizowane z wpisami', () => {
+    expect(ids(yearGrid(categories, groups, entries, 2026, 2026))).toEqual(
+      ['biuro', 'czynsz', 'hipoteka', 'pensja', 'prad', 'stare-z-wpisem'].sort(),
+    )
+  })
+
+  it('rok przyszły: jak bieżący (planowanie)', () => {
+    expect(ids(yearGrid(categories, groups, entries, 2027, 2026))).toEqual(['biuro', 'czynsz', 'hipoteka', 'pensja', 'prad'].sort())
+  })
+
+  it('rok przeszły: tylko kategorie z wpisami w tym roku (także zarchiwizowane); puste grupy znikają', () => {
+    const past = [...entries, e('stare', 3, 500, 2025)]
+    const grid2025 = yearGrid(categories, groups, past, 2025, 2026)
+    expect(ids(grid2025)).toEqual(['czynsz', 'stare'])
+    expect(grid2025.map((s) => s.id)).toEqual(['g-regular'])
+    // Zarchiwizowana z wpisem wygląda jak każda inna (nic jej nie wyróżnia w danych wiersza).
+    expect(Object.keys(grid2025[0]!.rows.find((r) => r.category.id === 'stare')!)).toEqual(['category', 'cells', 'total'])
   })
 })

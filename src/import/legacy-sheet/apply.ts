@@ -1,4 +1,5 @@
-import type { BudgetRepository, CategoryInput, MonthsDataCount } from '../../data/repository'
+import { toCategoryInput, type BudgetRepository, type CategoryInput, type MonthsDataCount } from '../../data/repository'
+import { categoryKeyOf } from './archive'
 import { resolveGroupId } from '../../domain/groups'
 import type { Category, Group, Id } from '../../domain/types'
 import { nameKey } from './cells'
@@ -22,6 +23,9 @@ export interface ImportResult {
   budgets: number
   /** `replace`: ile usunięto przed zapisem. */
   deleted: MonthsDataCount | null
+  /** Kategorie zarchiwizowane / przywrócone po imporcie (patrz `archivePlan`). */
+  archived: number
+  restored: number
   years: number[]
 }
 
@@ -65,7 +69,18 @@ function toInput(draft: CategoryDraft, existing: Category | undefined, groups: r
  * Zapisuje plan importu. Kategorie łączone są z istniejącymi po (rodzaj, nazwa).
  * Nowe kategorie powstają z ustawieniami z podglądu. Dalej zależnie od trybu – patrz `ImportMode`.
  */
-export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode: ImportMode): Promise<ImportResult> {
+/** Klucze (`rodzaj:nazwa`) kategorii do zarchiwizowania i przywrócenia – wybrane w podglądzie. */
+export interface ArchiveSelection {
+  archive: readonly string[]
+  restore: readonly string[]
+}
+
+export async function applyImport(
+  plan: ImportPlan,
+  repo: BudgetRepository,
+  mode: ImportMode,
+  archive: ArchiveSelection = { archive: [], restore: [] },
+): Promise<ImportResult> {
   const existing = new Map((await repo.listCategories()).map((c) => [existingKey(c), c]))
   const groups = await repo.listGroups()
   const ids = new Map<string, Id>()
@@ -95,6 +110,23 @@ export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode
     for (const b of plan.budgets) await repo.setMonthBudget(b.year, b.month, b.amount)
   }
 
+  // Archiwizacja: osobny krok, bo dotyczy też istniejących kategorii (także w trybie „zastąp”) i spoza pliku.
+  let archived = 0
+  let restored = 0
+  const wanted = new Map<string, boolean>([
+    ...archive.archive.map((k) => [k, true] as const),
+    ...archive.restore.map((k) => [k, false] as const),
+  ])
+  if (wanted.size > 0) {
+    for (const c of await repo.listCategories()) {
+      const flag = wanted.get(categoryKeyOf(c))
+      if (flag === undefined || c.archived === flag) continue
+      await repo.saveCategory(toCategoryInput({ ...c, archived: flag }))
+      if (flag) archived++
+      else restored++
+    }
+  }
+
   const years = [...new Set(plan.months.map((m) => m.year))].sort((a, b) => a - b)
   return {
     mode,
@@ -104,6 +136,8 @@ export async function applyImport(plan: ImportPlan, repo: BudgetRepository, mode
     entries: plan.entries.length,
     budgets: plan.budgets.length,
     deleted,
+    archived,
+    restored,
     years,
   }
 }

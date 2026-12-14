@@ -17,6 +17,7 @@ export default function CategoriesScreen() {
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('categories')
   const [editing, setEditing] = useState<Category | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
   const [editingGroup, setEditingGroup] = useState<Group | 'new' | null>(null)
 
   async function reload() {
@@ -114,8 +115,17 @@ export default function CategoriesScreen() {
           ))}
 
           {archived.length > 0 && (
-            <details className="category-group archived">
-              <summary>Zarchiwizowane ({archived.length})</summary>
+            <label className="check show-archived">
+              <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+              Pokaż zarchiwizowane ({archived.length})
+            </label>
+          )}
+          {showArchived && archived.length > 0 && (
+            <section className="category-group archived">
+              <h3>Zarchiwizowane</h3>
+              <p className="hint">
+                Nie pojawiają się w „Dodaj pozycję”, „Nowy rok” ani w roku bieżącym bez wpisów; ich historia zostaje.
+              </p>
               <ul className="category-list">
                 {archived.map((c) => (
                   <li key={c.id}>
@@ -129,7 +139,7 @@ export default function CategoriesScreen() {
                   </li>
                 ))}
               </ul>
-            </details>
+            </section>
           )}
         </>
       )}
