@@ -141,3 +141,307 @@ details {
   background: var(--color-bg);
   font-weight: 500;
 }
+
+/* ---------- Ekran „Miesiąc” (mobile-first) ---------- */
+
+.month {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding-bottom: 2rem;
+}
+
+.month-switcher {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.month-switcher h2 {
+  margin: 0;
+  text-align: center;
+  font-size: 1.2rem;
+}
+
+.month-switcher button {
+  height: 2.75rem;
+  font-size: 1.25rem;
+  padding: 0;
+}
+
+.card {
+  border: 1px solid #e3e3e3;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #f7faf8;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.stats dt {
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+}
+
+.negative {
+  color: #b00020;
+}
+
+.progress {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #e3e3e3;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--color-primary);
+  transition: width 0.2s;
+}
+
+.progress-label {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.entry-section h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+}
+
+.entry-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.entry-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  border-bottom: 1px solid #eee;
+  min-height: 3rem;
+}
+
+.entry-row.paid .entry-main,
+.entry-row.paid .entry-amount {
+  color: #777;
+}
+
+.paid-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 3rem;
+  cursor: pointer;
+}
+
+.paid-toggle input {
+  width: 1.35rem;
+  height: 1.35rem;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.entry-main,
+.entry-amount {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  padding: 0.5rem 0.25rem;
+  text-align: left;
+  min-height: 3rem;
+}
+
+.entry-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.entry-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.entry-note {
+  font-size: 0.8rem;
+  color: #666;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+  padding-right: 0.5rem;
+}
+
+.icon {
+  color: var(--color-primary);
+  flex: none;
+}
+
+.add-button {
+  display: block;
+  width: 100%;
+  margin-top: 1.25rem;
+  min-height: 3rem;
+}
+
+/* ---------- Panel modalny ---------- */
+
+.sheet {
+  border: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 32rem;
+  margin: auto auto 0;
+  border-radius: 1rem 1rem 0 0;
+  max-height: 90dvh;
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.sheet-body {
+  padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 40rem) {
+  .sheet {
+    margin: auto;
+    border-radius: 1rem;
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.field > span {
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.field input,
+.field select {
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 0.4rem;
+}
+
+.field input[aria-invalid='true'] {
+  border-color: #b00020;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.check input,
+.choice input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--color-primary);
+}
+
+.choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.choice legend {
+  font-size: 0.85rem;
+  color: #555;
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  font-size: 0.85rem;
+}
+
+.default-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: #555;
+}
+
+.default-amount button {
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.actions button {
+  min-height: 2.75rem;
+  min-width: 6rem;
+}

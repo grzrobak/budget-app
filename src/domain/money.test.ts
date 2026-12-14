@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPLN, parsePLN } from './money'
+import { formatPLN, parsePLN, toInputValue } from './money'
 
 // Twarda spacja zamieniona na zwykłą, żeby oczekiwania w testach były czytelne.
 const fmt = (grosze: number) => formatPLN(grosze).replace(/ /g, ' ')
@@ -57,5 +57,14 @@ describe('parsePLN', () => {
     for (const v of [0, 1, -1, 99, 123456, -987654321]) {
       expect(parsePLN(formatPLN(v))).toBe(v)
     }
+  })
+})
+
+describe('toInputValue', () => {
+  it('formatuje kwotę do pola edycji i parsePLN czyta ją z powrotem', () => {
+    expect(toInputValue(123456)).toBe('1234,56')
+    expect(toInputValue(-5)).toBe('-0,05')
+    expect(toInputValue(0)).toBe('0,00')
+    for (const v of [0, 5, -5, 123456, -987654]) expect(parsePLN(toInputValue(v))).toBe(v)
   })
 })

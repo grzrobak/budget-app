@@ -23,6 +23,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
 - `src/domain/` – czysta logika (obliczenia, formatowanie), bez zależności od Reacta i Dexie; każda funkcja pokryta testami (`*.test.ts` obok pliku)
   - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Entry`, `MonthBudget`
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
+  - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), kategorie do dodania, przełączanie „zapłacone”
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
   - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
   - `Entry` jest unikalny po (categoryId, year, month), `MonthBudget` po (year, month) – zapis przez upsert.
@@ -32,7 +33,8 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `plan.ts` – łączenie arkuszy: kategorie po (rodzaj, nazwa bez wielkości liter), konflikty miesięcy
   - `apply.ts` – zapis przez `BudgetRepository`; `validate.ts` – porównanie `monthSummary` z wartościami z arkusza
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
-- `src/ui/` – ekrany (React); ekran importu ładowany leniwie, żeby SheetJS nie trafiał do głównego pakietu
+- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`YearPreview`), „Import” (ładowany leniwie, żeby SheetJS nie trafiał do głównego pakietu)
+  - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast
 - `public/` – ikony i statyczne zasoby PWA
 
 ## Dziedzina (jak działa arkusz)

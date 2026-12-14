@@ -1,14 +1,12 @@
 import type { Grosze } from '../domain/money'
 import { parsePLN } from '../domain/money'
+import { nameKey } from '../domain/names'
 import type { ExpenseGroup, PaymentMethod } from '../domain/types'
 
 /** Wartość komórki po odczycie: liczba (policzona wartość formuły też), tekst albo Date. */
 export type CellValue = number | string | boolean | Date | null | undefined
 
-/** Klucz porównania nazw: bez wielkości liter, bez spacji na brzegach i wielokrotnych spacji. */
-export function nameKey(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pl')
-}
+export { nameKey }
 
 /** Jak `nameKey`, ale też bez polskich znaków – do rozpoznawania etykiet sekcji („nadwyżka” = „nadwyzka”). */
 export function labelKey(text: string): string {

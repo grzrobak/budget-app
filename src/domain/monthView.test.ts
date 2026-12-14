@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { addableCategories, monthSections, shiftMonth, togglePaid } from './monthView'
+import type { Category, Entry } from './types'
+
+// Zmyślone dane.
+const categories: Category[] = [
+  { id: 'pensja', name: 'pensja', kind: 'income', includeInBalance: true, defaultAmount: 800000, order: 10, archived: false, updatedAt: 0 },
+  { id: 'czynsz', name: 'czynsz', kind: 'expense', group: 'regular', defaultAmount: 120000, order: 1, archived: false, updatedAt: 0 },
+  { id: 'prad', name: 'prąd', kind: 'expense', group: 'regular', defaultAmount: 20000, order: 2, archived: false, updatedAt: 0 },
+  { id: 'gaz', name: 'gaz', kind: 'expense', group: 'regular', defaultAmount: 10000, order: 3, archived: false, updatedAt: 0 },
+  { id: 'kino', name: 'kino', kind: 'expense', group: 'regular', defaultAmount: 0, order: 4, archived: true, updatedAt: 0 },
+  { id: 'oszcz', name: 'oszczędności', kind: 'expense', group: 'savings', defaultAmount: 100000, order: 5, archived: false, updatedAt: 0 },
+  { id: 'hipoteka', name: 'hipoteka', kind: 'tracker', defaultAmount: 0, order: 6, archived: false, updatedAt: 0 },
+]
+
+const e = (categoryId: string, paid: boolean, month = 12, year = 2026): Entry => ({
+  id: `${categoryId}-${year}-${month}`,
+  categoryId,
+  year,
+  month,
+  amount: 100,
+  paid,
+  method: null,
+  note: '',
+  updatedAt: 0,
+})
+
+describe('monthSections', () => {
+  const entries = [
+    e('czynsz', true),
+    e('prad', false),
+    e('gaz', true),
+    e('pensja', false),
+    e('hipoteka', false),
+    e('oszcz', true),
+    e('czynsz', false, 11), // inny miesiąc
+  ]
+  const sections = monthSections(entries, categories, 2026, 12)
+
+  it('grupuje w stałej kolejności, pomija trackery i puste sekcje', () => {
+    expect(sections.map((s) => [s.id, s.label])).toEqual([
+      ['income', 'Przychody'],
+      ['regular', 'Wydatki zwykłe'],
+      ['savings', 'Oszczędności'],
+    ])
+  })
+
+  it('w sekcji najpierw niezapłacone, potem po kolejności kategorii', () => {
+    expect(sections[1]!.rows.map((r) => r.category.id)).toEqual(['prad', 'czynsz', 'gaz'])
+  })
+
+  it('uwzględnia tylko wybrany miesiąc', () => {
+    expect(sections.flatMap((s) => s.rows).every((r) => r.entry.month === 12)).toBe(true)
+  })
+})
+
+describe('addableCategories', () => {
+  it('zwraca niezarchiwizowane przychody i wydatki bez wpisu w miesiącu', () => {
+    const entries = [e('czynsz', true), e('pensja', false), e('prad', false, 11)]
+    expect(addableCategories(categories, entries, 2026, 12).map((c) => c.id)).toEqual(['prad', 'gaz', 'oszcz'])
+  })
+})
+
+describe('togglePaid', () => {
+  it('odhaczenie bez sposobu ustawia „ręcznie”', () => {
+    expect(togglePaid({ paid: false, method: null })).toEqual({ paid: true, method: 'manual' })
+  })
+  it('odhaczenie zachowuje zlecenie stałe', () => {
+    expect(togglePaid({ paid: false, method: 'standing_order' })).toEqual({ paid: true, method: 'standing_order' })
+  })
+  it('odznaczenie zachowuje sposób', () => {
+    expect(togglePaid({ paid: true, method: 'standing_order' })).toEqual({ paid: false, method: 'standing_order' })
+  })
+})
+
+describe('shiftMonth', () => {
+  it('przechodzi przez granicę roku', () => {
+    expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 })
+    expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 })
+    expect(shiftMonth(2026, 6, -1)).toEqual({ year: 2026, month: 5 })
+  })
+})

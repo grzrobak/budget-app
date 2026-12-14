@@ -39,3 +39,10 @@ export function parsePLN(input: string): Grosze | null {
   if (!Number.isSafeInteger(value)) return null
   return minus && value !== 0 ? -value : value
 }
+
+/** Kwota do pola edycji: „1234,56” (bez separatora tysięcy i „zł”); `parsePLN` czyta ją z powrotem. */
+export function toInputValue(grosze: Grosze): string {
+  const sign = grosze < 0 ? '-' : ''
+  const abs = Math.abs(grosze)
+  return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, '0')}`
+}
