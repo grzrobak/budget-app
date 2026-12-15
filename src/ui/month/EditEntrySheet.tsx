@@ -34,7 +34,8 @@ interface Props {
   onSaveEntries: (inputs: EntryInput[]) => Promise<unknown>
   /** Wczytuje wpisy roku (przy rozkładaniu różnicy celu poza bieżący rok). */
   onLoadEntries: (year: number) => Promise<Entry[]>
-  onDelete: () => void
+  /** Brak = panel nowej komórki (bez przycisku usuwania). */
+  onDelete?: () => void
   onClose: () => void
 }
 
@@ -111,10 +112,14 @@ export default function EditEntrySheet({
   const account = goal?.accountId ? accounts.find((a) => a.id === goal.accountId) : undefined
 
   /** Wpisy z podstawioną bieżącą kwotą – do podsumowania i postępu celu na żywo. */
-  const liveEntries = useMemo(
-    () => (amount === null ? [] : entries.map((e) => (e.id === entry.id ? { ...e, amount } : e))),
-    [entries, entry.id, amount],
-  )
+  const liveEntries = useMemo(() => {
+    if (amount === null) return []
+    if (entries.some((e) => e.id === entry.id)) {
+      return entries.map((e) => (e.id === entry.id ? { ...e, amount } : e))
+    }
+    // Nowa komórka – jeszcze nie ma wpisu na liście.
+    return [...entries, { ...entry, amount }]
+  }, [entries, entry, amount])
 
   const liveSurplus = amount === null ? summary.nadwyzka : summary.nadwyzka - (amount - entry.amount)
   const bufferOver = liveSurplus - safetyBuffer
@@ -155,7 +160,15 @@ export default function EditEntrySheet({
     try {
       const includeInBalance =
         categoryIncludes === null || included === categoryIncludes ? null : included
-      await onSaveEntry({ ...toInput(entry), amount, planned: entry.planned, paid, method, note: note.trim(), includeInBalance })
+      await onSaveEntry({
+        ...toInput(entry),
+        amount,
+        planned: entry.id ? entry.planned : amount,
+        paid,
+        method,
+        note: note.trim(),
+        includeInBalance,
+      })
 
       // Kwota celu mniejsza niż plan: rozdziel różnicę zgodnie z wyborem (amount przyszłych wpisów, nie planned).
       if (goal && difference > 0 && strategy !== 'skip') {
@@ -314,9 +327,11 @@ export default function EditEntrySheet({
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
 
-        <button type="button" className="link danger" onClick={onDelete}>
-          Usuń wpis
-        </button>
+        {onDelete && (
+          <button type="button" className="link danger" onClick={onDelete}>
+            Usuń wpis
+          </button>
+        )}
       </form>
     </Sheet>
   )

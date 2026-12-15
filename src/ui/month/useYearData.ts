@@ -27,8 +27,10 @@ export interface YearData {
   /** Wypłaty z oszczędności z tego i poprzedniego roku. */
   withdrawals: Withdrawal[]
   settings: Settings
-  /** Wpisy poprzedniego roku – do „zwykle" (12 miesięcy wstecz). */
+  /** Wpisy poprzedniego roku – do „zwykle" (12 miesięcy wstecz) i kolumny poprzedniego roku. */
   previousEntries: Entry[]
+  /** Budżety poprzedniego roku – do porównania nadwyżki. */
+  previousBudgets: MonthBudget[]
 }
 
 const replaceById = <T extends { id: string }>(list: T[], item: T): T[] =>
@@ -66,6 +68,7 @@ export function useYearData(year: number) {
       repository.listWithdrawals(year),
       repository.getSettings(),
       repository.listEntries(year - 1),
+      repository.listMonthBudgets(year - 1),
     ])
       .then(
         ([
@@ -81,6 +84,7 @@ export function useYearData(year: number) {
           withdrawals,
           settings,
           previousEntries,
+          previousBudgets,
         ]) => {
           if (cancelled) return
           setData({
@@ -94,6 +98,7 @@ export function useYearData(year: number) {
             withdrawals: [...lastWithdrawals, ...withdrawals],
             settings,
             previousEntries,
+            previousBudgets,
           })
         },
       )

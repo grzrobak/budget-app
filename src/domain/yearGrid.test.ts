@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, Entry, Group } from './types'
-import { yearGrid } from './yearGrid'
+import { unusualEntries, yearGrid } from './yearGrid'
 
 // Zmyślone dane.
 
@@ -115,6 +115,40 @@ describe('yearGrid – widoczność w roku bieżącym, przeszłym i przyszłym',
     expect(ids(grid2025)).toEqual(['czynsz', 'stare'])
     expect(grid2025.map((s) => s.id)).toEqual(['g-regular'])
     // Zarchiwizowana z wpisem wygląda jak każda inna (nic jej nie wyróżnia w danych wiersza).
-    expect(Object.keys(grid2025[0]!.rows.find((r) => r.category.id === 'stare')!)).toEqual(['category', 'cells', 'total'])
+    expect(Object.keys(grid2025[0]!.rows.find((r) => r.category.id === 'stare')!)).toEqual([
+      'category',
+      'cells',
+      'total',
+      'previousTotal',
+    ])
+  })
+})
+
+describe('yearGrid – poprzedni rok i odchylenia', () => {
+  const monthly = (amount: number, year: number) =>
+    Array.from({ length: 12 }, (_, i) => e('czynsz', i + 1, amount, year))
+  const previous = monthly(100000, 2025)
+  const current = monthly(150000, 2026)
+  const grid = yearGrid(categories, groups, current, 2026, 2026, previous)
+
+  it('kolumna poprzedniego roku: suma kategorii i sekcji; salda bez sumy', () => {
+    const dom = grid.find((s) => s.id === 'g-regular')!
+    expect(dom.rows.find((r) => r.category.id === 'czynsz')!.previousTotal).toBe(1200000)
+    expect(dom.previousTotal).toBe(1200000)
+    expect(grid.find((s) => s.id === 'tracker')!.previousTotal).toBeNull()
+  })
+
+  it('odchylenie, gdy miesiąc > 1,3 × „zwykle" i różnica ≥ 300 zł', () => {
+    const dom = grid.find((s) => s.id === 'g-regular')!
+    expect(dom.months![0]).toEqual({ total: 150000, usual: 100000, deviates: true })
+    // Pod koniec roku średnia dogoniła nowy poziom – brak odchylenia.
+    expect(dom.months![11]!.deviates).toBe(false)
+  })
+
+  it('„Co było nietypowe": odchylenia wpisów z notatką', () => {
+    const withNote = [{ ...current[0]!, note: 'naprawa' }, ...current.slice(1)]
+    const unusual = unusualEntries(withNote, categories, previous, 2026)
+    expect(unusual[0]).toMatchObject({ category: { id: 'czynsz' }, usual: 100000, excess: 50000 })
+    expect(unusual[0]!.entry.note).toBe('naprawa')
   })
 })

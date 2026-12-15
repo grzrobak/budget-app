@@ -1490,3 +1490,160 @@ button.icon {
 .entry-form {
   gap: 0.6rem;
 }
+
+/* ---------- Rok v2: karty, rozwijane grupy, odchylenia ---------- */
+
+.year-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.year-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.6rem 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-card-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #666;
+}
+
+.year-card strong {
+  font-size: 1.05rem;
+}
+
+.year-card small {
+  color: #555;
+}
+
+.year-card-value {
+  margin: 0;
+  font-weight: 600;
+}
+
+.year-card-value small {
+  font-weight: 400;
+}
+
+.sparkline {
+  width: 100%;
+  height: 2rem;
+  color: var(--color-primary);
+}
+
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+}
+
+.group-toggle .chevron {
+  width: 0.8rem;
+  color: #777;
+  flex: none;
+}
+
+.group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-count {
+  color: #888;
+  font-weight: 400;
+}
+
+.year-table td.deviates {
+  background: #fff1d6;
+  color: #7a4d00;
+  font-weight: 600;
+}
+
+.entry-row-table .cell-button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.05rem;
+  min-height: 2.5rem;
+  height: auto;
+  line-height: 1.1;
+}
+
+.entry-row-table .cell-button .planned {
+  font-size: 0.65rem;
+  color: #8a8a8a;
+}
+
+.entry-row-table .cell-button.paid .actual {
+  color: var(--color-paid, #1f6f50);
+}
+
+.prev-col {
+  min-width: 5.5rem;
+}
+
+.unusual-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.unusual-list button {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  gap: 0.15rem 0.5rem;
+  width: 100%;
+  text-align: left;
+  align-items: baseline;
+}
+
+.unusual-month {
+  color: #666;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.unusual-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unusual-amount {
+  font-variant-numeric: tabular-nums;
+  justify-self: end;
+}
+
+.unusual-excess {
+  grid-column: 2 / -1;
+  font-size: 0.75rem;
+  color: #8a5a00;
+}
+
+.unusual-note {
+  grid-column: 2 / -1;
+  font-size: 0.8rem;
+  color: #555;
+  font-style: italic;
+}
