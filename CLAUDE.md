@@ -26,7 +26,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `types.ts` – model: `Category` (unia po `kind`: expense/income/tracker), `Group`, `Entry`, `MonthBudget`
   - `groups.ts` – grupy prezentacji wydatków: domyślne grupy i ogólne reguły dopasowania nazw (`DEFAULT_GROUPS`: dokładnie / początek / słowo; nieznane → „Inne”), migracja kategorii v1 (`migrateCategory`), sekcje list (`groupIntoSections`: Przychody, grupy wg `order`, Salda), kolejność grup
   - `summary.ts` – `monthSummary`, `yearSummary`, `paidProgress`
-  - `newYear.ts` – „Nowy rok”: wiersze podglądu (niezarchiwizowane kategorie; salda domyślnie odznaczone) i plan: kwota w każdym miesiącu jako niezapłacona, budżet = grudzień poprzedniego roku; istniejących wpisów/budżetów nie nadpisuje
+  - `yearPlan.ts` – kreator planu roku: wykrywanie przypadków do decyzji (zakończone raty, pozycje bez kwot, raty bez daty końca, sezonowość, zmiana kwoty), generowanie wpisów z `PlanRule`, prognoza miesiąca i ocena bezpiecznego zapasu
   - `categoryOrder.ts` – przesuwanie kategorii w obrębie grupy; `names.ts` – `nameKey`, `categoryNameError` (nazwa unikalna w obrębie rodzaju)
   - `yearGrid.ts` – tabela ekranu „Rok” (widoczne: kategorie z wpisem w tym roku, także zarchiwizowane, oraz niezarchiwizowane w roku bieżącym i przyszłych; puste grupy pomijane): kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
   - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności

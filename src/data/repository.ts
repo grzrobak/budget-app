@@ -226,11 +226,17 @@ export interface BudgetRepository {
   exportAll(): Promise<BackupData>
   /**
    * Plan nowego roku w jednej transakcji: zmienione kategorie (np. kwoty domyślne), wpisy (upsert) i budżety.
+   * Opcjonalnie reguły planu, cele i ustawienia (zapis razem z planem).
    */
   createYearPlan(
     categories: readonly CategoryInput[],
     entries: readonly EntryInput[],
     budgets: readonly MonthBudgetInput[],
+    extras?: {
+      planRules?: readonly PlanRuleInput[]
+      goals?: readonly GoalInput[]
+      settings?: SettingsInput
+    },
   ): Promise<void>
   /** Zastępuje WSZYSTKIE dane zawartością kopii (w jednej transakcji). Dane muszą być sprawdzone przez `parseBackup`. */
   importAll(data: BackupData): Promise<void>

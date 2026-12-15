@@ -1742,3 +1742,79 @@ button.icon {
   max-height: 90dvh;
   overflow-y: auto;
 }
+
+/* ---------- Kreator planu roku ---------- */
+
+.year-plan {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.plan-section {
+  margin: 1.25rem 0;
+}
+
+.plan-section h3 {
+  margin: 0 0 0.5rem;
+}
+
+.decision-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.decision-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-end;
+  margin-top: 0.5rem;
+}
+
+.decision-fields .field {
+  flex: 1 1 10rem;
+}
+
+.plan-group {
+  margin-bottom: 0.5rem;
+}
+
+.plan-group summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.2rem 0;
+}
+
+.plan-row input[inputmode='decimal'] {
+  width: 7rem;
+  text-align: right;
+}
+
+.new-item-form {
+  margin-bottom: 0.5rem;
+}
+
+.new-item-form summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.new-items li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: baseline;
+  padding: 0.25rem 0;
+}
+
+.forecast-card .stats {
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+}

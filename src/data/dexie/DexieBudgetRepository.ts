@@ -512,12 +512,31 @@ export class DexieBudgetRepository implements BudgetRepository {
     categories: readonly CategoryInput[],
     entries: readonly EntryInput[],
     budgets: readonly MonthBudgetInput[],
+    extras: {
+      planRules?: readonly PlanRuleInput[]
+      goals?: readonly GoalInput[]
+      settings?: SettingsInput
+    } = {},
   ): Promise<void> {
-    await this.db.transaction('rw', this.db.categories, this.db.entries, this.db.monthBudgets, async () => {
-      for (const c of categories) await this.saveCategory(c)
-      await this.upsertEntries(entries)
-      for (const b of budgets) await this.setMonthBudget(b.year, b.month, b.amount)
-    })
+    await this.db.transaction(
+      'rw',
+      [
+        this.db.categories,
+        this.db.entries,
+        this.db.monthBudgets,
+        this.db.planRules,
+        this.db.goals,
+        this.db.settings,
+      ],
+      async () => {
+        for (const c of categories) await this.saveCategory(c)
+        await this.upsertEntries(entries)
+        for (const b of budgets) await this.setMonthBudget(b.year, b.month, b.amount)
+        for (const rule of extras.planRules ?? []) await this.savePlanRule(rule)
+        for (const goal of extras.goals ?? []) await this.saveGoal(goal)
+        if (extras.settings) await this.saveSettings(extras.settings)
+      },
+    )
   }
 
   async importAll(data: BackupData): Promise<void> {
