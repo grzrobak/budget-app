@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react'
-import { parsePLN } from '../../domain/money'
 import { MONTH_NAMES } from '../../domain/monthView'
 import { monthSummary, yearSummary } from '../../domain/summary'
 import { incomeIncluded, type Entry, type Id, type Month } from '../../domain/types'
@@ -7,7 +6,6 @@ import { unusualEntries, yearGrid } from '../../domain/yearGrid'
 import EditEntrySheet from '../month/EditEntrySheet'
 import { useYearData } from '../month/useYearData'
 import Toast, { type ToastData } from '../Toast'
-import type { Move } from './CellInput'
 import NewYearPanel from './NewYearPanel'
 import UnusualList from './UnusualList'
 import YearGoalCards from './YearGoalCards'
@@ -30,12 +28,11 @@ export default function YearScreen() {
     saveEntries,
     deleteEntry,
     restoreEntry,
-    saveBudget,
     loadEntries,
   } = useYearData(year)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [tableMode, setTableMode] = useState<'groups' | 'all'>('groups')
   const [editing, setEditing] = useState<EditingCell>(null)
-  const [editingBudget, setEditingBudget] = useState<Month | null>(null)
   const [toast, setToast] = useState<ToastData | null>(null)
   const [planning, setPlanning] = useState(false)
   const dismissToast = useCallback(() => setToast(null), [])
@@ -100,7 +97,6 @@ export default function YearScreen() {
 
   function changeYear(delta: number) {
     setEditing(null)
-    setEditingBudget(null)
     setExpanded(new Set())
     setYear((y) => y + delta)
   }
@@ -114,15 +110,11 @@ export default function YearScreen() {
     })
   }
 
-  function commitBudget(month: Month, text: string, move: Move): boolean {
-    const trimmed = text.trim()
-    const amount = trimmed === '' ? null : parsePLN(trimmed)
-    if (trimmed !== '' && amount === null) return false
-    const next = move === 'next' ? (month < 12 ? month + 1 : null) : move === 'prev' ? (month > 1 ? month - 1 : null) : null
-    setEditingBudget(next)
-    if (amount !== null) void saveBudget(month, amount)
-    return true
-  }
+  /** „Wszystkie pozycje" = wszystkie grupy rozwinięte. */
+  const expandedGroups = useMemo(
+    () => (tableMode === 'all' && view ? new Set(view.grid.map((s) => s.id)) : expanded),
+    [tableMode, expanded, view],
+  )
 
   async function removeEntry(entry: Entry) {
     setEditing(null)
@@ -151,20 +143,29 @@ export default function YearScreen() {
 
   return (
     <section className="year">
-      <nav className="month-switcher year-switcher" aria-label="Wybór roku">
-        <button type="button" onClick={() => changeYear(-1)} aria-label="Poprzedni rok">
-          ←
-        </button>
-        <h2>{year}</h2>
-        <button type="button" onClick={() => changeYear(1)} aria-label="Następny rok">
-          →
-        </button>
-      </nav>
-
-      <div className="year-tools">
-        <button type="button" onClick={() => setPlanning(true)}>
-          Nowy rok: zaplanuj {year + 1}…
-        </button>
+      <div className="year-top">
+        <nav className="month-switcher year-switcher" aria-label="Wybór roku">
+          <button type="button" onClick={() => changeYear(-1)} aria-label="Poprzedni rok">
+            ←
+          </button>
+          <h2>{year}</h2>
+          <button type="button" onClick={() => changeYear(1)} aria-label="Następny rok">
+            →
+          </button>
+        </nav>
+        <div className="year-top-actions">
+          <div className="segmented" role="group" aria-label="Widok tabeli">
+            <button type="button" aria-pressed={tableMode === 'groups'} onClick={() => setTableMode('groups')}>
+              Grupy
+            </button>
+            <button type="button" aria-pressed={tableMode === 'all'} onClick={() => setTableMode('all')}>
+              Wszystkie pozycje
+            </button>
+          </div>
+          <button type="button" className="primary" onClick={() => setPlanning(true)}>
+            Zaplanuj {year + 1} →
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -196,38 +197,38 @@ export default function YearScreen() {
             currentYear={currentYear}
           />
 
-          <p className="hint year-legend">
-            Kliknij grupę, żeby rozwinąć pozycje (plan / rzeczywistość). Kliknij komórkę, żeby otworzyć edycję –
-            także w przyszłych miesiącach. Podświetlone komórki to odchylenia powyżej „zwykle".
-          </p>
+          <div className="table-card card">
+            <div className="table-card-head">
+              <h3>Wydatki według grup</h3>
+              <p className="hint year-legend">
+                Wyraźnie więcej niż zwykle (średnia z 12 poprzednich miesięcy) jest podświetlone. Kliknij grupę, żeby
+                rozwinąć pozycje (plan / rzeczywistość), albo komórkę, żeby ją edytować – także w przyszłych miesiącach.
+              </p>
+            </div>
 
-          <YearTable
-            year={year}
-            sections={view.grid}
-            summary={view.summary}
-            budgets={view.budgets}
-            nadwyzka={view.nadwyzka}
-            budgetTotal={view.budgetTotal}
-            nadwyzkaTotal={view.nadwyzkaTotal}
-            incomeMonths={view.incomeMonths}
-            incomeTotal={view.incomeTotal}
-            previous={{
-              income: view.previousIncome,
-              zostaje: view.previousSummary.total.zostaje,
-              nadwyzka: view.previousSummary.total.nadwyzka,
-              budget: view.previousBudgetTotal,
-            }}
-            currentYear={currentYear}
-            currentMonth={currentMonth}
-            expanded={expanded}
-            onToggleGroup={toggleGroup}
-            onCell={(category, month) => setEditing({ categoryId: category.id, month })}
-            editingBudget={editingBudget}
-            onEditBudget={setEditingBudget}
-            onCommitBudget={commitBudget}
-          />
+            <YearTable
+              year={year}
+              sections={view.grid}
+              summary={view.summary}
+              nadwyzka={view.nadwyzka}
+              nadwyzkaTotal={view.nadwyzkaTotal}
+              incomeMonths={view.incomeMonths}
+              incomeTotal={view.incomeTotal}
+              previous={{
+                income: view.previousIncome,
+                zostaje: view.previousSummary.total.zostaje,
+                nadwyzka: view.previousSummary.total.nadwyzka,
+              }}
+              currentYear={currentYear}
+              currentMonth={currentMonth}
+              expanded={expandedGroups}
+              onToggleGroup={toggleGroup}
+              onCell={(category, month) => setEditing({ categoryId: category.id, month })}
+            />
+          </div>
 
           <UnusualList
+            year={year}
             items={view.unusual}
             onOpen={(item) => setEditing({ categoryId: item.category.id, month: item.entry.month })}
           />

@@ -1,4 +1,5 @@
 import { formatPLN, type Grosze } from '../../domain/money'
+import { pluralPl } from '../../domain/monthView'
 import type { YearSummary } from '../../domain/summary'
 
 interface Props {
@@ -10,17 +11,22 @@ interface Props {
   safetyBuffer: Grosze
 }
 
-/** Karty roku: przychody, wydatki, zostaje, nadwyżka (z liczbą miesięcy poniżej zapasu). */
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+
+/** Karty roku: przychody, wydatki, zostaje, nadwyżka z miesiącami poniżej zapasu. */
 export default function YearSummaryCards({ summary, incomeTotal, budgets, safetyBuffer }: Props) {
-  const monthsBelowBuffer = summary.months.filter((m, i) => budgets[i] !== null && m.nadwyzka < safetyBuffer).length
+  const below = summary.months.flatMap((m, i) => (budgets[i] !== null && m.nadwyzka < safetyBuffer ? [ROMAN[i]!] : []))
   const cards: { label: string; value: Grosze; hint?: string; negative?: boolean }[] = [
     { label: 'Przychody', value: incomeTotal },
-    { label: 'Wydatki', value: summary.total.koszty },
-    { label: 'Zostaje', value: summary.total.zostaje },
+    { label: 'Wydatki (z oszczędzaniem)', value: summary.total.koszty },
+    { label: 'Zostaje po opłatach', value: summary.total.zostaje },
     {
-      label: 'Nadwyżka',
+      label: 'Nadwyżka po budżecie na życie',
       value: summary.total.nadwyzka,
-      hint: monthsBelowBuffer > 0 ? `${monthsBelowBuffer} mies. poniżej zapasu` : 'zapas zachowany',
+      hint:
+        below.length > 0
+          ? `${below.length} ${pluralPl(below.length, 'miesiąc', 'miesiące', 'miesięcy')} poniżej zapasu ${formatPLN(safetyBuffer)} (${below.join(', ')})`
+          : 'zapas zachowany',
       negative: summary.total.nadwyzka < 0,
     },
   ]

@@ -15,10 +15,16 @@ export default function StandingOrders({ summary, onMarkAll, onTogglePaid, onOpe
   return (
     <details className="entry-section standing-orders">
       <summary className="standing-summary">
-        <span className="standing-title">Zlecenia stałe</span>
-        <span className="standing-meta">
-          {summary.rows.length} · {formatPLN(summary.total)} ·{' '}
-          {summary.allPaid ? 'wszystkie przeszły' : `do opłacenia ${formatPLN(summary.unpaid)}`}
+        <span className={`standing-check${summary.allPaid ? ' done' : ''}`} aria-hidden="true">
+          {summary.allPaid ? '✓' : '◔'}
+        </span>
+        <span className="standing-title">
+          Zlecenia stałe <strong>{summary.rows.length}</strong>
+          <small>{summary.allPaid ? 'wszystkie przeszły' : `do opłacenia ${formatPLN(summary.unpaid)}`}</small>
+        </span>
+        <span className="standing-total">{formatPLN(summary.total)}</span>
+        <span className="chevron" aria-hidden="true">
+          ▾
         </span>
       </summary>
       <ul className="entry-list">

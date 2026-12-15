@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import type { EntryInput } from '../../data'
 import { goalProgress, maxGoalAmount, planShortfall, type ShortfallStrategy } from '../../domain/goals'
 import { formatAmount, formatPLN, parsePLN, toInputValue, type Grosze } from '../../domain/money'
-import type { MonthRow } from '../../domain/monthView'
+import { MONTH_NAMES, type MonthRow } from '../../domain/monthView'
 import type { MonthSummary } from '../../domain/summary'
 import { monthlyTotals, usualStats } from '../../domain/usual'
 import { monthOrdinal } from '../../domain/yearMonth'
@@ -12,7 +12,6 @@ import {
   type Category,
   type Entry,
   type Goal,
-  type PaymentMethod,
   type Snapshot,
   type Withdrawal,
 } from '../../domain/types'
@@ -42,12 +41,11 @@ interface Props {
 /** Rekord → dane do zapisu (bez metadanych, które ustawia repozytorium). */
 const toInput = ({ id: _id, updatedAt: _u, deletedAt: _d, ...rest }: Entry): EntryInput => rest
 
-const percent = (value: Grosze, target: Grosze): number =>
-  target <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((value / target) * 100)))
-
 /**
- * Panel edycji kwoty (bottom sheet). Działa z otwartą klawiaturą: „Anuluj" i „Zapisz" są w nagłówku,
- * szybkie kwoty w jednym przewijanym rzędzie, a skutek zmiany widać na żywo.
+ * Panel edycji kwoty (bottom sheet) w układzie z makiet:
+ * nagłówek Anuluj / tytuł / Zapisz, duże pole kwoty, przewijane szybkie kwoty,
+ * „Zapłacone" i nadwyżka, dla celu kafelek postępu i wybór co zrobić z brakującą kwotą.
+ * Wszystko istotne jest na górze – nad klawiaturą.
  */
 export default function EditEntrySheet({
   row: { entry, category },
@@ -68,7 +66,6 @@ export default function EditEntrySheet({
   const isTracker = category.kind === 'tracker'
   const [amountText, setAmountText] = useState(toInputValue(entry.amount))
   const [paid, setPaid] = useState(entry.paid)
-  const [method, setMethod] = useState<PaymentMethod | null>(entry.method)
   const [note, setNote] = useState(entry.note)
   const categoryIncludes = category.kind === 'income' ? category.includeInBalance : null
   const [included, setIncluded] = useState(category.kind === 'income' ? incomeIncluded(entry, category) : true)
@@ -92,7 +89,7 @@ export default function EditEntrySheet({
     [allEntries, category.id, entry.year, entry.month],
   )
 
-  /** Ostatnie kwoty tej pozycji (do szybkich kwot), najnowsze pierwsze i bez powtórzeń. */
+  /** Ostatnie kwoty tej pozycji (szybkie kwoty), najnowsze pierwsze i bez powtórzeń. */
   const recentAmounts = useMemo(() => {
     const before = allEntries
       .filter((e) => e.categoryId === category.id && monthOrdinal(e) < monthOrdinal(entry))
@@ -111,13 +108,10 @@ export default function EditEntrySheet({
   const goal = goals.find((g) => g.categoryId === category.id && g.year === entry.year)
   const account = goal?.accountId ? accounts.find((a) => a.id === goal.accountId) : undefined
 
-  /** Wpisy z podstawioną bieżącą kwotą – do podsumowania i postępu celu na żywo. */
+  /** Wpisy z podstawioną bieżącą kwotą – podsumowanie i postęp celu na żywo. */
   const liveEntries = useMemo(() => {
     if (amount === null) return []
-    if (entries.some((e) => e.id === entry.id)) {
-      return entries.map((e) => (e.id === entry.id ? { ...e, amount } : e))
-    }
-    // Nowa komórka – jeszcze nie ma wpisu na liście.
+    if (entries.some((e) => e.id === entry.id)) return entries.map((e) => (e.id === entry.id ? { ...e, amount } : e))
     return [...entries, { ...entry, amount }]
   }, [entries, entry, amount])
 
@@ -138,13 +132,22 @@ export default function EditEntrySheet({
   const maxAmount = maxGoalAmount(summary.nadwyzka + entry.amount, safetyBuffer)
   const difference = goal && amount !== null ? entry.planned - amount : 0
 
+  const nextEntry = useMemo(
+    () =>
+      entries
+        .filter((e) => e.categoryId === entry.categoryId && monthOrdinal(e) > monthOrdinal(entry))
+        .sort((a, b) => monthOrdinal(a) - monthOrdinal(b))[0],
+    [entries, entry],
+  )
+
   const quick = useMemo(() => {
-    const candidates: { label: string; value: Grosze }[] = [{ label: 'Plan', value: entry.planned }]
+    const candidates: { label: string; value: Grosze }[] = []
+    if (goal) candidates.push({ label: 'Maks.', value: maxAmount })
+    candidates.push({ label: 'Plan', value: entry.planned })
     for (const r of recentAmounts) {
       candidates.push({ label: r.monthsAgo === 1 ? 'miesiąc temu' : `${r.monthsAgo} mies. temu`, value: r.amount })
     }
-    if (usual.months > 0) candidates.push({ label: 'Średnia', value: usual.average })
-    if (goal) candidates.push({ label: 'Maks.', value: maxAmount })
+    if (usual.months > 0) candidates.push({ label: 'Średnia roku', value: usual.average })
     const seen = new Set<Grosze>()
     return candidates.filter((q) => {
       if (seen.has(q.value)) return false
@@ -153,37 +156,40 @@ export default function EditEntrySheet({
     })
   }, [entry.planned, recentAmounts, usual, goal, maxAmount])
 
+  const subtitle = goal
+    ? `cel ${goal.year} · w planie ${formatPLN(entry.planned)}`
+    : category.variable
+      ? `kwota zmienna · zwykle ${usual.months > 0 ? `${formatAmount(usual.min)}–${formatAmount(usual.max)} zł` : 'brak historii'}`
+      : usual.months > 0
+        ? `zwykle ${formatPLN(usual.average)}`
+        : `w planie ${formatPLN(entry.planned)}`
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (amount === null) return
     setBusy(true)
     try {
-      const includeInBalance =
-        categoryIncludes === null || included === categoryIncludes ? null : included
+      const includeInBalance = categoryIncludes === null || included === categoryIncludes ? null : included
       await onSaveEntry({
         ...toInput(entry),
         amount,
         planned: entry.id ? entry.planned : amount,
         paid,
-        method,
+        method: entry.method,
         note: note.trim(),
         includeInBalance,
       })
 
       // Kwota celu mniejsza niż plan: rozdziel różnicę zgodnie z wyborem (amount przyszłych wpisów, nie planned).
       if (goal && difference > 0 && strategy !== 'skip') {
-        let future = entries.filter(
-          (x) => x.categoryId === entry.categoryId && monthOrdinal(x) > monthOrdinal(entry),
-        )
+        let future = entries.filter((x) => x.categoryId === entry.categoryId && monthOrdinal(x) > monthOrdinal(entry))
         if (future.length === 0) {
           future = (await onLoadEntries(entry.year + 1)).filter((x) => x.categoryId === entry.categoryId)
         }
         const plan = planShortfall(strategy, difference, future)
         if (plan.changes.length > 0) {
           const byId = new Map(future.map((x) => [x.id, x]))
-          await onSaveEntries(
-            plan.changes.map((change) => toInput({ ...byId.get(change.id)!, amount: change.amount })),
-          )
+          await onSaveEntries(plan.changes.map((change) => toInput({ ...byId.get(change.id)!, amount: change.amount })))
         }
       }
       onClose()
@@ -196,21 +202,26 @@ export default function EditEntrySheet({
     <Sheet
       title={category.name}
       onClose={onClose}
-      actions={
-        <>
-          <button type="button" onClick={onClose}>
+      header={
+        <div className="edit-header">
+          <button type="button" className="link" onClick={onClose}>
             Anuluj
           </button>
-          <button type="submit" form="entry-form" className="primary" disabled={invalid || busy}>
+          <div className="edit-title">
+            <h2>{category.name}</h2>
+            <small>{subtitle}</small>
+          </div>
+          <button type="submit" form="entry-form" className="primary dark" disabled={invalid || busy}>
             Zapisz
           </button>
-        </>
+        </div>
       }
     >
       <form id="entry-form" className="form entry-form" onSubmit={submit}>
-        <label className="field">
-          <span>Kwota</span>
+        <label className="amount-row">
+          <span className="amount-label">Kwota</span>
           <input
+            className="amount-input-big"
             inputMode="decimal"
             autoComplete="off"
             autoFocus
@@ -218,12 +229,9 @@ export default function EditEntrySheet({
             onChange={(e) => setAmountText(e.target.value)}
             aria-invalid={invalid}
           />
-          {invalid ? (
-            <small className="error">Wpisz kwotę, np. 1 234,56</small>
-          ) : (
-            category.variable && <small className="hint">≈ kwota zmienna – wpisz kwotę z rachunku</small>
-          )}
+          <span className="amount-currency">zł</span>
         </label>
+        {invalid && <small className="error">Wpisz kwotę, np. 1 234,56</small>}
 
         <div className="quick-amounts" role="group" aria-label="Szybkie kwoty">
           {quick.map((q) => (
@@ -233,94 +241,71 @@ export default function EditEntrySheet({
               className="chip"
               onClick={() => setAmountText(toInputValue(q.value))}
             >
-              <small>{q.label}</small> {formatAmount(q.value)}
+              <span>{q.label}</span>
+              <strong>{formatAmount(q.value)} zł</strong>
             </button>
           ))}
         </div>
 
-        {!isTracker && (
-          <>
+        {!isTracker && !goal && (
+          <div className="paid-line">
             <label className="check">
               <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
               {category.kind === 'income' ? 'Otrzymane' : 'Zapłacone'}
             </label>
-
-            {category.kind === 'income' && (
-              <label className="check">
-                <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} />
-                Wliczaj do bilansu
-                {included !== category.includeInBalance && <small className="hint">(inaczej niż w kategorii)</small>}
-              </label>
-            )}
-
-            <fieldset className="choice method-choice">
-              <legend>Sposób</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="method"
-                  checked={method === 'standing_order'}
-                  onChange={() => setMethod('standing_order')}
-                />
-                Zlecenie stałe
-              </label>
-              <label>
-                <input type="radio" name="method" checked={method === 'manual'} onChange={() => setMethod('manual')} />
-                Ręcznie
-              </label>
-              {method !== null && (
-                <button type="button" className="link" onClick={() => setMethod(null)}>
-                  wyczyść
-                </button>
-              )}
-            </fieldset>
-          </>
+            <span className={bufferOver >= 0 ? 'positive' : 'negative'}>
+              Nadwyżka {MONTH_NAMES[entry.month - 1]}: <strong>{formatPLN(liveSurplus)}</strong>
+            </span>
+          </div>
         )}
 
         {goal && progress && (
-          <section className="goal-tile" aria-label="Cel roku">
-            <div className="goal-tile-head">
-              <strong>Cel {goal.year}</strong>
-              <span>{formatPLN(goal.target)}</span>
+          <div className="edit-tiles">
+            <div className="edit-tile">
+              <span>Nadwyżka {MONTH_NAMES[entry.month - 1]}</span>
+              <strong className={bufferOver >= 0 ? 'positive' : 'negative'}>{formatPLN(liveSurplus)}</strong>
+              <small className={bufferOver >= 0 ? 'positive' : 'negative'}>
+                {bufferOver >= 0 ? `zapas ${formatPLN(safetyBuffer)} zachowany` : `brakuje ${formatPLN(-bufferOver)} do zapasu`}
+              </small>
             </div>
-            <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(progress.achieved, goal.target)}>
-              <div className="progress-fill" style={{ width: `${percent(progress.achieved, goal.target)}%` }} />
+            <div className="edit-tile">
+              <span>Cel {goal.year}</span>
+              <strong>{formatPLN(progress.achieved)}</strong>
+              <small>
+                cel {formatPLN(goal.target)} · prognoza {formatPLN(progress.forecast)}
+              </small>
             </div>
-            <p className="progress-label">
-              Zrobione {formatPLN(progress.achieved)} · prognoza {formatPLN(progress.forecast)}
-              {progress.reached && ' ✓'}
-            </p>
-          </section>
+          </div>
         )}
 
         {goal && difference > 0 && (
-          <fieldset className="choice goal-shortfall">
-            <legend>Brakuje {formatPLN(difference)} do planu celu</legend>
-            <label>
-              <input type="radio" checked={strategy === 'next'} onChange={() => setStrategy('next')} />
-              Dołóż w następnym miesiącu
-            </label>
-            <label>
-              <input type="radio" checked={strategy === 'spread'} onChange={() => setStrategy('spread')} />
-              Rozłóż na resztę roku
-            </label>
-            <label>
-              <input type="radio" checked={strategy === 'skip'} onChange={() => setStrategy('skip')} />
-              Odpuść
-            </label>
-          </fieldset>
+          <>
+            <p className="shortfall-line">
+              Brakujące {formatPLN(difference)}: dołóż{' '}
+              {nextEntry ? `w ${MONTH_NAMES[nextEntry.month - 1]} ${nextEntry.year}` : 'w kolejnym wpisie'}
+              {nextEntry && ` (${formatPLN(nextEntry.amount + difference)})`}
+            </p>
+            <div className="choice-buttons" role="group" aria-label="Co zrobić z brakującą kwotą">
+              <button type="button" aria-pressed={strategy === 'skip'} onClick={() => setStrategy('skip')}>
+                Odpuść
+              </button>
+              <button type="button" aria-pressed={strategy === 'next'} onClick={() => setStrategy('next')}>
+                {nextEntry ? MONTH_NAMES[nextEntry.month - 1] : 'Następny'}
+              </button>
+              <button type="button" aria-pressed={strategy === 'spread'} onClick={() => setStrategy('spread')}>
+                Rozłóż
+              </button>
+            </div>
+          </>
         )}
 
-        <div className="live-effect" aria-live="polite">
-          <p>
-            Nadwyżka po zmianie: <strong>{formatPLN(liveSurplus)}</strong>
-          </p>
-          <p className={bufferOver >= 0 ? 'positive' : 'negative'}>
-            {bufferOver >= 0
-              ? `zapas zachowany, ponad zapas ${formatPLN(bufferOver)}`
-              : `brakuje ${formatPLN(-bufferOver)} do zapasu`}
-          </p>
-        </div>
+        {category.kind === 'income' && (
+          <label className="check">
+            <input type="checkbox" checked={included} onChange={(e) => setIncluded(e.target.checked)} />
+            Wliczaj do bilansu
+            {included !== category.includeInBalance && <small className="hint">(inaczej niż w kategorii)</small>}
+          </label>
+        )}
 
         <label className="field">
           <span>Notatka</span>

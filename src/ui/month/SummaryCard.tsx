@@ -12,6 +12,7 @@ interface Props {
   onSaveBudget: (amount: Grosze) => Promise<unknown>
 }
 
+/** Karta podsumowania miesiąca (układ z makiet): zostaje, budżet, nadwyżka, zapas, opłacone. */
 export default function SummaryCard({ summary, progress, budget, safetyBuffer, onSaveBudget }: Props) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -33,39 +34,29 @@ export default function SummaryCard({ summary, progress, budget, safetyBuffer, o
   }
 
   return (
-    <section className="card summary-card" aria-label="Podsumowanie miesiąca">
+    <section className="card summary-card summary-dark" aria-label="Podsumowanie miesiąca">
       <p className="summary-main-label">Po opłaceniu wszystkiego zostaje</p>
       <p className="summary-main">{formatPLN(summary.zostaje)}</p>
 
-      <dl className="stats">
-        <div>
-          <dt>Budżet na życie</dt>
-          <dd>
-            {!editing && (
-              <button type="button" className="inline-edit" onClick={startEdit} title="Zmień budżet miesiąca">
-                {budget === null ? 'brak' : formatPLN(budget)}
-              </button>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Nadwyżka</dt>
-          <dd className={budget !== null && summary.nadwyzka < 0 ? 'negative' : undefined}>
+      <div className="summary-tiles">
+        <button type="button" className="summary-tile" onClick={startEdit} title="Zmień budżet miesiąca">
+          <span>Budżet na życie</span>
+          <strong>{budget === null ? 'ustaw' : formatPLN(budget)}</strong>
+        </button>
+        <div className="summary-tile">
+          <span>Nadwyżka</span>
+          <strong className={budget !== null && summary.nadwyzka < 0 ? 'negative' : undefined}>
             {budget === null ? '–' : formatPLN(summary.nadwyzka)}
-          </dd>
+          </strong>
         </div>
-        <div>
-          <dt>Do zapłaty</dt>
-          <dd>{formatPLN(progress.unpaid.amount)}</dd>
-        </div>
-      </dl>
+      </div>
 
-      <p className={`buffer-state ${overBuffer >= 0 ? 'positive' : 'negative'}`}>
+      <p className="summary-buffer">
         {budget === null
           ? 'Ustaw budżet, żeby policzyć zapas.'
           : overBuffer >= 0
-            ? `Zapas zachowany, ponad zapas ${formatPLN(overBuffer)}`
-            : `Brakuje ${formatPLN(-overBuffer)} do zapasu`}
+            ? `Bezpieczny zapas ${formatPLN(safetyBuffer)} jest. Ponad zapas zostaje ${formatPLN(overBuffer)} – możesz np. dołożyć do celu.`
+            : `Brakuje ${formatPLN(-overBuffer)} do bezpiecznego zapasu ${formatPLN(safetyBuffer)}.`}
       </p>
 
       {editing && (
@@ -102,7 +93,7 @@ export default function SummaryCard({ summary, progress, budget, safetyBuffer, o
         <div className="progress-fill" style={{ width: `${percent}%` }} />
       </div>
       <p className="progress-label">
-        Zapłacone {progress.paid.count} z {total} · do zapłaty jeszcze {formatPLN(progress.unpaid.amount)}
+        Opłacone {progress.paid.count} z {total} · do zapłaty jeszcze {formatPLN(progress.unpaid.amount)}
       </p>
     </section>
   )

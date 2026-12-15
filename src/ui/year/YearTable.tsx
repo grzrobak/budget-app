@@ -1,31 +1,25 @@
-import { formatAmount, toInputValue, type Grosze } from '../../domain/money'
+import { formatAmount, type Grosze } from '../../domain/money'
 import { MONTH_NAMES } from '../../domain/monthView'
 import type { YearSummary } from '../../domain/summary'
 import type { Category, Month } from '../../domain/types'
 import type { YearGridSection } from '../../domain/yearGrid'
 import { MONTHS_SHORT } from '../months'
-import CellInput, { type Move } from './CellInput'
 
 interface Props {
   year: number
   sections: readonly YearGridSection[]
   summary: YearSummary
-  budgets: readonly (Grosze | null)[]
   nadwyzka: readonly (Grosze | null)[]
-  budgetTotal: Grosze
   nadwyzkaTotal: Grosze
   /** Wliczane przychody w miesiącach i za rok. */
   incomeMonths: readonly Grosze[]
   incomeTotal: Grosze
-  previous: { income: Grosze; zostaje: Grosze; nadwyzka: Grosze; budget: Grosze }
+  previous: { income: Grosze; zostaje: Grosze; nadwyzka: Grosze }
   currentYear: number
   currentMonth: number
   expanded: ReadonlySet<string>
   onToggleGroup: (id: string) => void
   onCell: (category: Category, month: Month) => void
-  editingBudget: Month | null
-  onEditBudget: (month: Month | null) => void
-  onCommitBudget: (month: Month, text: string, move: Move) => boolean
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
@@ -37,9 +31,7 @@ export default function YearTable({
   year,
   sections,
   summary,
-  budgets,
   nadwyzka,
-  budgetTotal,
   nadwyzkaTotal,
   incomeMonths,
   incomeTotal,
@@ -49,9 +41,6 @@ export default function YearTable({
   expanded,
   onToggleGroup,
   onCell,
-  editingBudget,
-  onEditBudget,
-  onCommitBudget,
 }: Props) {
   const colClass = (month: Month) => (year === currentYear && month === currentMonth ? 'current-month' : undefined)
 
@@ -61,7 +50,7 @@ export default function YearTable({
         <thead>
           <tr>
             <th className="name-col" scope="col">
-              Pozycja
+              Grupa
             </th>
             {MONTHS.map((m) => (
               <th key={m} scope="col" className={colClass(m)}>
@@ -69,10 +58,10 @@ export default function YearTable({
               </th>
             ))}
             <th scope="col" className="total-col">
-              Suma
+              {year}
             </th>
             <th scope="col" className="total-col prev-col">
-              Poprz. rok
+              {year - 1}
             </th>
           </tr>
         </thead>
@@ -83,18 +72,11 @@ export default function YearTable({
             <tbody key={section.id} className={`group group-${section.id}`}>
               <tr className="group-header">
                 <th className="name-col" scope="rowgroup">
-                  <button
-                    type="button"
-                    className="group-toggle"
-                    aria-expanded={isExpanded}
-                    onClick={() => onToggleGroup(section.id)}
-                  >
+                  <button type="button" className="group-toggle" aria-expanded={isExpanded} onClick={() => onToggleGroup(section.id)}>
                     <span className="chevron" aria-hidden="true">
                       {isExpanded ? '▾' : '▸'}
                     </span>
-                    {section.color && (
-                      <span className="group-swatch" style={{ background: section.color }} aria-hidden="true" />
-                    )}
+                    {section.color && <span className="group-swatch" style={{ background: section.color }} aria-hidden="true" />}
                     <span className="group-label">{section.label}</span>
                     <small className="group-count">{section.rows.length}</small>
                   </button>
@@ -145,9 +127,7 @@ export default function YearTable({
                             {entry ? (
                               <>
                                 <span className="actual">{formatAmount(entry.amount)}</span>
-                                {entry.planned !== entry.amount && (
-                                  <span className="planned">plan {formatAmount(entry.planned)}</span>
-                                )}
+                                {entry.planned !== entry.amount && <span className="planned">plan {formatAmount(entry.planned)}</span>}
                               </>
                             ) : (
                               <span className="empty-mark">–</span>
@@ -177,7 +157,6 @@ export default function YearTable({
             <td className="total-col num">{formatAmount(incomeTotal)}</td>
             <td className="total-col num prev-col">{formatAmount(previous.income)}</td>
           </tr>
-
           <tr>
             <th className="name-col" scope="row">
               Zostaje
@@ -190,39 +169,6 @@ export default function YearTable({
             <td className="total-col num">{formatAmount(summary.total.zostaje)}</td>
             <td className="total-col num prev-col">{formatAmount(previous.zostaje)}</td>
           </tr>
-
-          <tr className="budget-row">
-            <th className="name-col" scope="row">
-              Budżet
-            </th>
-            {budgets.map((budget, i) => {
-              const month = i + 1
-              return (
-                <td key={month} className={colClass(month)}>
-                  {editingBudget === month ? (
-                    <CellInput
-                      initial={budget === null ? '' : toInputValue(budget)}
-                      label={`Budżet, ${MONTH_NAMES[month - 1]}`}
-                      onCommit={(text, move) => onCommitBudget(month, text, move)}
-                      onCancel={() => onEditBudget(null)}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="cell-button"
-                      aria-label={`Budżet, ${MONTH_NAMES[month - 1]}: ${budget === null ? 'brak' : formatAmount(budget)}`}
-                      onClick={() => onEditBudget(month)}
-                    >
-                      {budget === null ? <span className="empty-mark">brak</span> : formatAmount(budget)}
-                    </button>
-                  )}
-                </td>
-              )
-            })}
-            <td className="total-col num">{formatAmount(budgetTotal)}</td>
-            <td className="total-col num prev-col">{formatAmount(previous.budget)}</td>
-          </tr>
-
           <tr>
             <th className="name-col" scope="row">
               Nadwyżka

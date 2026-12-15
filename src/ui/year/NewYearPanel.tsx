@@ -295,19 +295,24 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
 
   return (
     <section className="year-plan">
-      <button type="button" className="back" onClick={onCancel}>
-        ← Anuluj
-      </button>
-      <h2>Plan na {targetYear}</h2>
-      <p className="hint">
-        Na podstawie {sourceYear}. Nic nie zapisuje się przed „Utwórz plan”.
-      </p>
+      <div className="plan-top">
+        <div>
+          <p className="plan-step">Krok 1 z 2 · na podstawie {sourceYear}</p>
+          <h2>Plan na {targetYear}</h2>
+          <p className="hint">Nic nie zapisuje się przed „Utwórz plan”.</p>
+        </div>
+        <button type="button" className="back" onClick={onCancel}>
+          Wróć do {sourceYear}
+        </button>
+      </div>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
 
+      <div className="plan-layout">
+        <div className="plan-main">
       {loaded.decisions.length > 0 && (
         <section className="plan-section">
           <h3>Do decyzji ({loaded.decisions.length})</h3>
@@ -319,14 +324,18 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
               const lastMonth = untilOf(decision)
               return (
                 <li key={decision.key} className="card decision">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) => setIncluded((prev) => ({ ...prev, [id]: e.target.checked }))}
-                    />
+                  <div className="decision-head">
                     <strong>{decision.category.name}</strong>
-                  </label>
+                    <span className="decision-amount">{formatPLN(decision.amount)}</span>
+                    <div className="segmented" role="group" aria-label={`${decision.category.name}: zostaw czy usuń`}>
+                      <button type="button" aria-pressed={!checked} onClick={() => setIncluded((prev) => ({ ...prev, [id]: false }))}>
+                        Usuń
+                      </button>
+                      <button type="button" aria-pressed={checked} onClick={() => setIncluded((prev) => ({ ...prev, [id]: true }))}>
+                        Zostaw
+                      </button>
+                    </div>
+                  </div>
                   <p className="hint">{decision.reason}</p>
                   {checked && (
                     <div className="decision-fields">
@@ -429,21 +438,20 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
                 aria-invalid={form.amount !== '' && parsePLN(form.amount) === null}
               />
             </label>
-            <fieldset className="choice">
-              <legend>Częstotliwość</legend>
-              <label>
-                <input type="radio" name="wizard-frequency" checked={form.frequency === 'monthly'} onChange={() => setForm((f) => ({ ...f, frequency: 'monthly' }))} />
-                Co miesiąc
-              </label>
-              <label>
-                <input type="radio" name="wizard-frequency" checked={form.frequency === 'months'} onChange={() => setForm((f) => ({ ...f, frequency: 'months' }))} />
-                Wybrane miesiące
-              </label>
-              <label>
-                <input type="radio" name="wizard-frequency" checked={form.frequency === 'once'} onChange={() => setForm((f) => ({ ...f, frequency: 'once' }))} />
-                Jednorazowo
-              </label>
-            </fieldset>
+            <div className="field">
+              <span>Jak często</span>
+              <div className="segmented" role="group" aria-label="Częstotliwość">
+                <button type="button" aria-pressed={form.frequency === 'monthly'} onClick={() => setForm((f) => ({ ...f, frequency: 'monthly' }))}>
+                  Co miesiąc
+                </button>
+                <button type="button" aria-pressed={form.frequency === 'months'} onClick={() => setForm((f) => ({ ...f, frequency: 'months' }))}>
+                  Wybrane miesiące
+                </button>
+                <button type="button" aria-pressed={form.frequency === 'once'} onClick={() => setForm((f) => ({ ...f, frequency: 'once' }))}>
+                  Jednorazowo
+                </button>
+              </div>
+            </div>
             <div className="inline-fields">
               <label className="field">
                 <span>Od</span>
@@ -522,7 +530,10 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
           return (
             <details key={section.id} className="card plan-group">
               <summary>
-                {section.label} · {section.items.length} · {formatPLN(sum)}
+                <span>{section.label}</span>
+                <span className="plan-group-meta">
+                  {section.items.length} {section.items.length === 1 ? 'pozycja' : 'pozycji'} · {formatPLN(sum)}/mies.
+                </span>
               </summary>
               <ul className="plain">
                 {section.items.map((category) => (
@@ -549,8 +560,10 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
           )
         })}
       </section>
+        </div>
 
-      <section className="plan-section">
+        <aside className="plan-side">
+      <section className="plan-section card">
         <h3>Cele i ustawienia</h3>
         <div className="inline-fields">
           <label className="field">
@@ -572,42 +585,49 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
         </div>
       </section>
 
-      <section className="plan-section forecast-card card">
-        <h3>Prognoza miesiąca</h3>
-        <dl className="stats">
+      <section className="plan-section forecast-card">
+        <h3>Prognoza miesiąca w {targetYear}</h3>
+        <dl className="forecast-rows">
           <div>
             <dt>Przychody</dt>
             <dd>{formatPLN(draft.forecast.income)}</dd>
           </div>
           <div>
             <dt>Wydatki stałe</dt>
-            <dd>{formatPLN(draft.forecast.fixedExpenses)}</dd>
+            <dd>−{formatPLN(draft.forecast.fixedExpenses)}</dd>
           </div>
           <div>
-            <dt>Cele</dt>
-            <dd>{formatPLN(draft.forecast.goals)}</dd>
+            <dt>Cele (nadpłata + oszczędności)</dt>
+            <dd>−{formatPLN(draft.forecast.goals)}</dd>
           </div>
           <div>
-            <dt>Budżet</dt>
-            <dd>{formatPLN(draft.forecast.budget)}</dd>
+            <dt>Budżet na życie</dt>
+            <dd>−{formatPLN(draft.forecast.budget)}</dd>
           </div>
-          <div>
+          <div className="forecast-surplus">
             <dt>Nadwyżka</dt>
-            <dd className={draft.forecast.surplus < 0 ? 'negative' : undefined}>{formatPLN(draft.forecast.surplus)}</dd>
+            <dd className={draft.forecast.surplus < 0 ? 'negative' : undefined}>+{formatPLN(draft.forecast.surplus)}</dd>
           </div>
         </dl>
-        <p className={draft.forecast.bufferOk ? 'positive' : 'warning'}>
+        <p className="forecast-buffer">
           {draft.forecast.bufferOk
-            ? draft.forecast.overBuffer > 0
-              ? `Zapas zachowany. Możesz podnieść nadpłatę do ${formatPLN(draft.forecast.maxOverpayment)} rocznie.`
-              : 'Zapas zachowany.'
+            ? `Zapas ${formatPLN(parsePLN(safetyBuffer) ?? 0)} zachowany.${
+                draft.forecast.overBuffer > 0
+                  ? ` Ponad zapas: ${formatPLN(draft.forecast.overBuffer)}/mies. – możesz podnieść cel, np. nadpłatę do ${formatPLN(draft.forecast.maxOverpayment)} rocznie.`
+                  : ''
+              }`
             : `Brakuje ${formatPLN(draft.forecast.bufferMissing)} do bezpiecznego zapasu.`}
+        </p>
+        <p className="forecast-note">
+          Wyjazdy, samochód i inne większe wydatki planujesz osobno albo płacisz z oszczędności.
         </p>
       </section>
 
       <button type="button" className="primary add-button" disabled={busy || invalidAmounts} onClick={() => void create()}>
         {busy ? 'Tworzenie planu…' : `Utwórz plan na ${targetYear}`}
       </button>
+        </aside>
+      </div>
     </section>
   )
 }

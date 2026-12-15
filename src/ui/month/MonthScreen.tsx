@@ -154,6 +154,7 @@ export default function MonthScreen() {
 
           <ManualPayments
             rows={view.manual}
+            groups={data.groups}
             onTogglePaid={(row) => toggle(row.entry)}
             onOpen={(row) => setEditingId(row.entry.id)}
           />
@@ -184,7 +185,7 @@ export default function MonthScreen() {
             </section>
           )}
 
-          <SpendingSection rows={view.spending} />
+          <SpendingSection rows={view.spending} month={month} />
 
           <GoalsSection
             goals={data.goals}

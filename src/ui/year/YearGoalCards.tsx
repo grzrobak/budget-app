@@ -1,8 +1,8 @@
 import { accountBalanceAt, accountYearBalances, type AccountData } from '../../domain/accounts'
 import { goalProgress } from '../../domain/goals'
 import { formatPLN } from '../../domain/money'
+import { pluralPl } from '../../domain/monthView'
 import type { Account, Category, Entry, Goal, Month, Snapshot, Withdrawal } from '../../domain/types'
-import Sparkline from '../Sparkline'
 
 interface Props {
   goals: readonly Goal[]
@@ -22,7 +22,25 @@ const TYPE_LABELS: Record<Account['type'], string> = { loan: 'kredyt', savings: 
 const percent = (value: number, target: number): number =>
   target <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((value / target) * 100)))
 
-/** Karty celów i sald: postęp, prognoza na 31.12, mini-wykres salda, wpłaty/wypłaty oszczędności. */
+/** Wykres słupkowy 12 miesięcy (ostatni miesiąc wyróżniony). */
+function MonthBars({ values }: { values: readonly number[] }) {
+  const min = Math.min(...values, 0)
+  const max = Math.max(...values, 0)
+  const range = max - min || 1
+  return (
+    <div className="month-bars" aria-hidden="true">
+      {values.map((value, i) => (
+        <span
+          key={i}
+          className={i === values.length - 1 ? 'last' : undefined}
+          style={{ height: `${Math.max(4, ((value - min) / range) * 100)}%` }}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** Karty celów i sald: postęp, prognoza na 31.12, wykres salda, wpłaty/wypłaty oszczędności. */
 export default function YearGoalCards({
   goals,
   accounts,
@@ -46,17 +64,26 @@ export default function YearGoalCards({
         const category = goal.categoryId ? categories.find((c) => c.id === goal.categoryId) : undefined
         const account = goal.accountId ? accounts.find((a) => a.id === goal.accountId) : undefined
         const progress = goalProgress(goal, { asOf, entries: allEntries, account, accountData })
+        const missing = goal.target - progress.achieved
+        const missedMonths =
+          category && goal.type === 'contributions'
+            ? allEntries
+                .filter((e) => e.categoryId === category.id && e.year === goal.year && e.amount === 0 && e.planned > 0)
+                .map((e) => e.month)
+            : []
         return (
           <article key={goal.id} className="card year-card goal-card">
             <span className="year-card-label">Cel · {goal.type === 'balance' ? 'saldo' : 'wpłaty'}</span>
             <strong>{category?.name ?? account?.name ?? 'Cel'}</strong>
             <p className="year-card-value">
-              {formatPLN(progress.achieved)} <small>z {formatPLN(goal.target)}</small>
+              {formatPLN(progress.achieved)} <small>/ {formatPLN(goal.target)}</small>
             </p>
             <div className="progress">
               <div className="progress-fill" style={{ width: `${percent(progress.achieved, goal.target)}%` }} />
             </div>
             <small>
+              {missing > 0 &&
+                `Brakuje ${formatPLN(missing)}${missedMonths.length > 0 ? ` – w ${missedMonths.length} ${pluralPl(missedMonths.length, 'miesiącu', 'miesiącach', 'miesiącach')} nie było wpłaty` : ''}. `}
               prognoza: {formatPLN(progress.forecast)}
               {progress.reached && ' ✓'}
             </small>
@@ -67,6 +94,12 @@ export default function YearGoalCards({
       {accounts.map((account) => {
         const balances = accountYearBalances(account, year, accountData)
         const current = accountBalanceAt(account, asOf, accountData)
+        const start = accountBalanceAt(account, { year: year - 1, month: 12 }, accountData)
+        const change = (balances[11] ?? 0) - start
+        const payoffYears =
+          account.type === 'loan' && change < 0 && (balances[11] ?? 0) > 0
+            ? Math.ceil((balances[11] ?? 0) / -change)
+            : null
         const contributions = entries
           .filter((e) => e.year === year)
           .reduce((sum, e) => {
@@ -81,11 +114,17 @@ export default function YearGoalCards({
             <span className="year-card-label">{TYPE_LABELS[account.type]}</span>
             <strong>{account.name}</strong>
             <p className="year-card-value">{formatPLN(current)}</p>
-            <Sparkline values={balances} label={`Saldo konta ${account.name} w ${year}`} />
-            <small>prognoza 31.12: {formatPLN(balances[11] ?? 0)}</small>
+            <MonthBars values={balances} />
+            <small>
+              {change === 0
+                ? 'bez zmian w roku'
+                : `${change > 0 ? '+' : '−'}${formatPLN(Math.abs(change))} w ${year} (od ${formatPLN(start)})`}
+              {payoffYears !== null &&
+                `. W tym tempie spłata za ok. ${payoffYears} ${pluralPl(payoffYears, 'rok', 'lata', 'lat')}.`}
+            </small>
             {account.type === 'savings' && (
               <small>
-                wpłaty {formatPLN(contributions)} · wypłaty {formatPLN(withdrawalsTotal)}
+                wpłacone w roku {formatPLN(contributions)} · wydane z oszczędności {formatPLN(withdrawalsTotal)}
               </small>
             )}
           </article>

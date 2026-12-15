@@ -1,7 +1,7 @@
 import type { Grosze } from './money'
-import type { Category, Entry, Group, Id, Month } from './types'
+import type { Category, Entry, Group, Id, Month, YearMonth } from './types'
 import { deviation, monthlyTotals, usualStats, type Deviation, type UsualStats } from './usual'
-import { monthOrdinal } from './yearMonth'
+import { fromMonthOrdinal, monthOrdinal } from './yearMonth'
 
 export interface GroupSpending {
   id: Id
@@ -16,6 +16,19 @@ export interface GroupSpending {
   scale: Grosze
   /** Pozycje z prawdopodobnie zakończoną ratą (zerowa kwota po dodatniej historii). */
   finished: Category[]
+  /** Początek obecnego, wyższego poziomu wydatków (gdy trwa od jakiegoś czasu). */
+  since: YearMonth | null
+  /** Przyrost miesięczny względem poziomu sprzed `since`. */
+  increase: Grosze
+  /** Suma „zwykle" zakończonych rat – mniej więcej uwolnione miesięcznie. */
+  finishedFreed: Grosze
+}
+
+const median = (values: readonly number[]): number => {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2)
 }
 
 /**
@@ -72,6 +85,35 @@ export function groupSpending(
       if (monthEntries.length === 0) return []
       const total = monthEntries.reduce((sum, e) => sum + e.amount, 0)
       const usual = usualStats(monthlyTotals(mine, { year, month }))
+      const finishedHere = finished.filter((c) => c.kind === 'expense' && c.groupId === group.id)
+
+      // Początek obecnego poziomu: cofamy się, dopóki miesiące są zbliżone do bieżącego.
+      const current = monthOrdinal({ year, month })
+      const totals = new Map<number, Grosze>()
+      for (const e of mine) totals.set(monthOrdinal(e), (totals.get(monthOrdinal(e)) ?? 0) + e.amount)
+      let runStart = current
+      for (let i = 1; i <= 11; i++) {
+        const value = totals.get(current - i)
+        if (value === undefined || value < Math.abs(total) * 0.8) break
+        runStart = current - i
+      }
+      const before: Grosze[] = []
+      for (let ordinal = runStart - 6; ordinal < runStart; ordinal++) {
+        const value = totals.get(ordinal)
+        if (value !== undefined) before.push(value)
+      }
+      const beforeAverage = before.length > 0 ? before.reduce((a, b) => a + b, 0) / before.length : null
+      const increase =
+        beforeAverage !== null && total > beforeAverage ? Math.round(total - beforeAverage) : 0
+
+      // Uwolnione raty: mediana dodatnich kwot z ostatnich 12 miesięcy każdej zakończonej pozycji.
+      const finishedFreed = finishedHere.reduce((sum, category) => {
+        const values = mine
+          .filter((e) => e.categoryId === category.id && e.amount > 0 && monthOrdinal(e) < current && monthOrdinal(e) >= current - 12)
+          .map((e) => e.amount)
+        return sum + median(values)
+      }, 0)
+
       return [
         {
           id: group.id,
@@ -80,7 +122,10 @@ export function groupSpending(
           total,
           usual,
           deviation: deviation(total, usual.average),
-          finished: finished.filter((c) => c.kind === 'expense' && c.groupId === group.id),
+          finished: finishedHere,
+          since: runStart === current ? null : fromMonthOrdinal(runStart),
+          increase,
+          finishedFreed,
         },
       ]
     })
