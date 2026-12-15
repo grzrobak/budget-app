@@ -2,6 +2,7 @@ import { accountBalanceAt, accountYearBalances, type AccountData } from '../../d
 import { goalProgress } from '../../domain/goals'
 import { formatPLN } from '../../domain/money'
 import type { Account, Category, Entry, Goal, Month, Snapshot, Withdrawal } from '../../domain/types'
+import Sparkline from '../Sparkline'
 
 interface Props {
   goals: readonly Goal[]
@@ -20,21 +21,6 @@ const TYPE_LABELS: Record<Account['type'], string> = { loan: 'kredyt', savings: 
 
 const percent = (value: number, target: number): number =>
   target <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((value / target) * 100)))
-
-/** Mini-wykres salda (12 miesięcy). */
-function Sparkline({ values }: { values: readonly number[] }) {
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const range = max - min || 1
-  const points = values
-    .map((v, i) => `${(i / Math.max(1, values.length - 1)) * 100},${28 - ((v - min) / range) * 26}`)
-    .join(' ')
-  return (
-    <svg className="sparkline" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
-}
 
 /** Karty celów i sald: postęp, prognoza na 31.12, mini-wykres salda, wpłaty/wypłaty oszczędności. */
 export default function YearGoalCards({
@@ -95,7 +81,7 @@ export default function YearGoalCards({
             <span className="year-card-label">{TYPE_LABELS[account.type]}</span>
             <strong>{account.name}</strong>
             <p className="year-card-value">{formatPLN(current)}</p>
-            <Sparkline values={balances} />
+            <Sparkline values={balances} label={`Saldo konta ${account.name} w ${year}`} />
             <small>prognoza 31.12: {formatPLN(balances[11] ?? 0)}</small>
             {account.type === 'savings' && (
               <small>

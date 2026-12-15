@@ -40,7 +40,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `createYearPlan()` – plan nowego roku (kategorie, wpisy, budżety) w jednej transakcji.
   - Przy starcie `navigator.storage.persist()` (`src/ui/storage.ts`).
 - `src/import/legacy-sheet/` – „Import z arkusza (format własny)”, w Ustawieniach. **To narzędzie migracyjne dla jednego, konkretnego pliku** (dotychczasowy arkusz właściciela, z jego układem wierszy, etykiet i formuł), a nie ogólny import xlsx ani ścieżka startowa produktu. Nie rozbudowujemy go pod inne układy arkuszy.
-  - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/ui/settings/SettingsScreen.tsx`. SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
+  - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/App.tsx` (ekran Więcej → Import z arkusza). SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
   - SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm. Plik jest czytany wyłącznie w przeglądarce.
   - `index.ts` – punkt wejścia (ekran `LegacySheetImportScreen`)
   - `parseWorkbook.ts` – arkusz → wiersze, budżety i wartości referencyjne; miesiące z dat w D1, F1, H1…, sekcje po etykietach w kolumnie A

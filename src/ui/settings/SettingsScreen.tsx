@@ -1,42 +1,77 @@
-import { lazy, Suspense, useState } from 'react'
-import BackupSection from './BackupSection'
+import { useEffect, useState, type FormEvent } from 'react'
+import { repository } from '../../data'
+import { parsePLN, toInputValue } from '../../domain/money'
 import SyncSection from './SyncSection'
 
-// Narzędzie migracyjne ładowane tylko na żądanie – razem z SheetJS trafia do osobnego pakietu.
-const LegacySheetImport = lazy(() => import('../../import/legacy-sheet'))
-
-type Tool = 'legacy-sheet-import'
-
+/** Ustawienia aplikacji: bezpieczny zapas nadwyżki i synchronizacja. */
 export default function SettingsScreen() {
-  const [tool, setTool] = useState<Tool | null>(null)
+  const [text, setText] = useState('')
+  const [saved, setSaved] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  if (tool === 'legacy-sheet-import') {
-    return (
-      <section>
-        <button type="button" className="back" onClick={() => setTool(null)}>
-          ← Ustawienia
-        </button>
-        <Suspense fallback={<p>Wczytywanie…</p>}>
-          <LegacySheetImport />
-        </Suspense>
-      </section>
-    )
+  useEffect(() => {
+    let cancelled = false
+    repository
+      .getSettings()
+      .then((settings) => {
+        if (!cancelled) setText(toInputValue(settings.safetyBuffer))
+      })
+      .catch((e: unknown) => setError(String(e)))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const parsed = parsePLN(text)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (parsed === null) return
+    setSaved(null)
+    try {
+      await repository.saveSettings({ safetyBuffer: parsed })
+      setSaved('Zapisano bezpieczny zapas.')
+    } catch (err) {
+      setError(String(err))
+    }
   }
 
   return (
     <section className="settings">
       <h2>Ustawienia</h2>
-      <SyncSection />
-      <BackupSection />
-      <h3>Narzędzia</h3>
-      <ul className="settings-list">
-        <li>
-          <button type="button" onClick={() => setTool('legacy-sheet-import')}>
-            <strong>Import z arkusza (format własny)</strong>
-            <span>Jednorazowe przeniesienie danych z dotychczasowego arkusza xlsx o konkretnym, własnym układzie.</span>
+
+      <section className="buffer-setting">
+        <h3>Bezpieczny zapas</h3>
+        <p className="hint">
+          Minimalna nadwyżka, jaką chcesz zostawić w miesiącu na drobne, niespodziewane wydatki (domyślnie 2 500 zł).
+        </p>
+        <form className="form" onSubmit={(e) => void save(e)}>
+          <label className="field">
+            <span>Kwota</span>
+            <input
+              inputMode="decimal"
+              autoComplete="off"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value)
+                setSaved(null)
+              }}
+              aria-invalid={text !== '' && parsed === null}
+            />
+          </label>
+          <button type="submit" className="primary" disabled={parsed === null}>
+            Zapisz
           </button>
-        </li>
-      </ul>
+        </form>
+        {saved && <p className="positive">{saved}</p>}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </section>
+
+      <SyncSection />
     </section>
   )
 }

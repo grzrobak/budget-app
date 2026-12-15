@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { repository, type CategoryInput, type EntryInput, type PlanRuleInput } from '../../data'
+import { repository, type AccountInput, type CategoryInput, type EntryInput, type PlanRuleInput, type SettingsInput, type SnapshotInput, type WithdrawalInput } from '../../data'
 import type { Grosze } from '../../domain/money'
 import type {
   Account,
@@ -196,6 +196,64 @@ export function useYearData(year: number) {
   /** Wczytuje wpisy dowolnego roku (np. następnego przy rozkładaniu różnicy celu). */
   const loadEntries = useCallback((y: number) => repository.listEntries(y), [])
 
+  const saveAccount = useCallback(
+    (input: AccountInput) =>
+      run(async () => {
+        const saved = await repository.saveAccount(input)
+        setData((d) => d && { ...d, accounts: replaceById(d.accounts, saved) })
+        return saved
+      }),
+    [run],
+  )
+
+  const saveSnapshot = useCallback(
+    (input: SnapshotInput) =>
+      run(async () => {
+        const saved = await repository.saveSnapshot(input)
+        setData((d) => d && { ...d, snapshots: replaceById(d.snapshots, saved) })
+        return saved
+      }),
+    [run],
+  )
+
+  const deleteSnapshot = useCallback(
+    (id: Id) =>
+      run(async () => {
+        await repository.deleteSnapshot(id)
+        setData((d) => d && { ...d, snapshots: d.snapshots.filter((s) => s.id !== id) })
+      }),
+    [run],
+  )
+
+  const saveWithdrawal = useCallback(
+    (input: WithdrawalInput) =>
+      run(async () => {
+        const saved = await repository.saveWithdrawal(input)
+        setData((d) => d && { ...d, withdrawals: replaceById(d.withdrawals, saved) })
+        return saved
+      }),
+    [run],
+  )
+
+  const deleteWithdrawal = useCallback(
+    (id: Id) =>
+      run(async () => {
+        await repository.deleteWithdrawal(id)
+        setData((d) => d && { ...d, withdrawals: d.withdrawals.filter((w) => w.id !== id) })
+      }),
+    [run],
+  )
+
+  const saveSettings = useCallback(
+    (input: SettingsInput) =>
+      run(async () => {
+        const saved = await repository.saveSettings(input)
+        setData((d) => d && { ...d, settings: saved })
+        return saved
+      }),
+    [run],
+  )
+
   return {
     data,
     error,
@@ -208,5 +266,11 @@ export function useYearData(year: number) {
     savePlanRule,
     lastEntryBefore,
     loadEntries,
+    saveAccount,
+    saveSnapshot,
+    deleteSnapshot,
+    saveWithdrawal,
+    deleteWithdrawal,
+    saveSettings,
   }
 }

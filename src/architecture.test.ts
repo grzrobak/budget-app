@@ -20,13 +20,13 @@ function imports(source: string): { spec: string; dynamic: boolean }[] {
 }
 
 describe('granice modułów', () => {
-  it('reszta aplikacji nie zależy od importu z arkusza (poza leniwym wejściem z Ustawień)', () => {
+  it('reszta aplikacji nie zależy od importu z arkusza (poza leniwym wejściem z aplikacji)', () => {
     const offenders = outside.flatMap(([path, src]) =>
       imports(src)
         .filter(({ spec }) => spec.includes('legacy-sheet'))
         .filter(
           ({ spec, dynamic }) =>
-            !(path === '/src/ui/settings/SettingsScreen.tsx' && dynamic && /\/import\/legacy-sheet$/.test(spec)),
+            !(path === '/src/App.tsx' && dynamic && /\/import\/legacy-sheet$/.test(spec)),
         )
         .map(({ spec }) => `${path} → ${spec}`),
     )

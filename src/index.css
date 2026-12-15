@@ -1647,3 +1647,98 @@ button.icon {
   color: #555;
   font-style: italic;
 }
+
+/* ---------- Salda i oszczędności ---------- */
+
+.balances {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.account-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.account-type {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #666;
+}
+
+.account-balance {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-card .sparkline {
+  height: 2.5rem;
+}
+
+.account-card > button {
+  align-self: flex-start;
+}
+
+.add-account {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.add-account h3 {
+  margin: 0;
+}
+
+.inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.inline-fields .field {
+  flex: 1 1 8rem;
+}
+
+.account-panel-section {
+  margin-bottom: 1.25rem;
+}
+
+.account-panel-section h3 {
+  margin: 0.5rem 0;
+}
+
+.compact-list {
+  font-size: 0.85rem;
+}
+
+.compact-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.sheet-body {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
