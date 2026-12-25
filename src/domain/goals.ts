@@ -6,7 +6,7 @@ import { compareYearMonth, monthOrdinal } from './yearMonth'
 export interface GoalProgress {
   /** Ile już jest: wpisy do dziś albo bieżące saldo. */
   achieved: Grosze
-  /** Prognoza na koniec roku: wpisy z planem na przyszłe miesiące albo saldo na 31.12. */
+  /** Prognoza na koniec roku: suma bieżących kwot całego roku albo saldo na 31.12. */
   forecast: Grosze
   target: Grosze
   /** achieved / target; 0, gdy cel = 0. */
@@ -16,7 +16,7 @@ export interface GoalProgress {
 }
 
 export interface GoalContext {
-  /** Bieżący miesiąc – wpisy do niego włącznie liczą się kwotą rzeczywistą, późniejsze planem. */
+  /** Bieżący miesiąc – wpisy do niego włącznie to „już jest”, późniejsze wchodzą tylko do prognozy. */
   asOf: YearMonth
   /** Wszystkie wpisy roku celu (filtrowane po kategorii w środku). */
   entries: readonly Pick<Entry, 'categoryId' | 'year' | 'month' | 'amount' | 'planned'>[]
@@ -27,7 +27,7 @@ export interface GoalContext {
 
 /**
  * Postęp i prognoza celu:
- * - `contributions`: suma wpisów pozycji w roku (przeszłe i bieżące kwotą, przyszłe planem),
+ * - `contributions`: suma wpisów pozycji w roku (bieżące kwoty wszystkich miesięcy, także poprawione na przyszłość),
  * - `balance`: bieżące saldo konta i prognozowane saldo na 31.12.
  * Brak danych (kategorii/konta) → postęp 0.
  */
@@ -40,10 +40,8 @@ export function goalProgress(goal: Goal, context: GoalContext): GoalProgress {
       if (entry.categoryId !== goal.categoryId || entry.year !== goal.year) continue
       if (compareYearMonth(entry, context.asOf) <= 0) {
         achieved += entry.amount
-        forecast += entry.amount
-      } else {
-        forecast += entry.planned
       }
+      forecast += entry.amount
     }
   } else if (goal.type === 'balance' && goal.accountId && context.account?.id === goal.accountId && context.accountData) {
     achieved = accountBalanceAt(context.account, context.asOf, context.accountData)

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { repository, toCategoryInput, type CategoryInput } from '../../data'
 import { ACCOUNTING_LABELS, ACCOUNTING_ORDER, groupIntoSections } from '../../domain/groups'
-import { formatPLN, parsePLN, toInputValue, type Grosze } from '../../domain/money'
-import { MONTH_NAMES } from '../../domain/monthView'
+import { formatZl, parsePLN, toInputValue, type Grosze } from '../../domain/money'
+import { MONTH_NAMES, pluralPl } from '../../domain/monthView'
 import type {
   Account,
   Accounting,
@@ -15,7 +15,7 @@ import type {
   PlanRule,
   Settings,
 } from '../../domain/types'
-import { detectDecisions, generateYearPlan, type NewPlanItem, type PlanDecision } from '../../domain/yearPlan'
+import { detectDecisions, generateYearPlan, isEnded, type NewPlanItem, type PlanDecision } from '../../domain/yearPlan'
 import { MONTHS_SHORT } from '../months'
 
 interface Props {
@@ -133,6 +133,8 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
         settings,
         decemberBudget: sourceBudgets.find((b) => b.month === 12)?.amount ?? null,
       })
+      // Bez tego pozycje „Usuń”/zakończone i tak trafiałyby do planu (brak wpisu = przenieś).
+      setIncluded(Object.fromEntries(decisions.map((d) => [d.category.id, d.include])))
       setAmounts(Object.fromEntries(decisions.map((d) => [d.category.id, toInputValue(d.amount)])))
       setMonthsChoice(Object.fromEntries(decisions.map((d) => [d.category.id, d.months])))
       setUntil(Object.fromEntries(decisions.map((d) => [d.category.id, d.until])))
@@ -289,6 +291,9 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
     )
   }
 
+  const decisions = loaded.decisions.filter((d) => !isEnded(d))
+  const ended = loaded.decisions.filter(isEnded)
+  const restoredCount = ended.filter((d) => isIncluded(d.category.id, d.include)).length
   const unchanged = loaded.categories.filter((c) => c.kind !== 'tracker' && !decisionIds.has(c.id))
   const unchangedSections = groupIntoSections(unchanged, (c) => c, loaded.groups)
   const kind = form.section === 'income' ? 'income' : 'expense'
@@ -297,7 +302,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
     <section className="year-plan">
       <div className="plan-top">
         <div>
-          <p className="plan-step">Krok 1 z 2 · na podstawie {sourceYear}</p>
+          <p className="plan-step">Na podstawie {sourceYear}</p>
           <h2>Plan na {targetYear}</h2>
           <p className="hint">Nic nie zapisuje się przed „Utwórz plan”.</p>
         </div>
@@ -313,11 +318,11 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
 
       <div className="plan-layout">
         <div className="plan-main">
-      {loaded.decisions.length > 0 && (
+      {decisions.length > 0 && (
         <section className="plan-section">
-          <h3>Do decyzji ({loaded.decisions.length})</h3>
+          <h3>Do decyzji ({decisions.length})</h3>
           <ul className="plain decision-list">
-            {loaded.decisions.map((decision) => {
+            {decisions.map((decision) => {
               const id = decision.category.id
               const checked = isIncluded(id, decision.include)
               const months = monthsOf(decision)
@@ -326,7 +331,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
                 <li key={decision.key} className="card decision">
                   <div className="decision-head">
                     <strong>{decision.category.name}</strong>
-                    <span className="decision-amount">{formatPLN(decision.amount)}</span>
+                    <span className="decision-amount">{formatZl(decision.amount)}</span>
                     <div className="segmented" role="group" aria-label={`${decision.category.name}: zostaw czy usuń`}>
                       <button type="button" aria-pressed={!checked} onClick={() => setIncluded((prev) => ({ ...prev, [id]: false }))}>
                         Usuń
@@ -386,7 +391,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
 
       <section className="plan-section">
         <h3>Nowe pozycje ({newItems.length})</h3>
-        <details className="card new-item-form" open={newItems.length === 0}>
+        <details className="card new-item-form">
           <summary>Dodaj nową pozycję</summary>
           <div className="form">
             <label className="field">
@@ -507,7 +512,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
           <ul className="plain new-items">
             {newItems.map((item) => (
               <li key={item.id}>
-                <strong>{item.name}</strong> · {formatPLN(item.amount)} ·{' '}
+                <strong>{item.name}</strong> · {formatZl(item.amount)} ·{' '}
                 {item.frequency === 'once'
                   ? MONTH_NAMES[item.from - 1]
                   : item.frequency === 'months'
@@ -522,6 +527,51 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
         )}
       </section>
 
+      {ended.length > 0 && (
+        <section className="plan-section">
+          <h3>Zakończone – nie wejdą do planu</h3>
+          <details className="card plan-group">
+            <summary>
+              <span>
+                {ended.length - restoredCount} {pluralPl(ended.length - restoredCount, 'pozycja', 'pozycje', 'pozycji')}
+              </span>
+              <span className="plan-group-meta">sprawdź listę</span>
+            </summary>
+            <p className="hint">Kwota 0 albo brak wpłat w ostatnim czasie. Zaznacz, jeśli coś ma jednak zostać.</p>
+            <ul className="plain">
+              {ended.map((decision) => {
+                const id = decision.category.id
+                const checked = isIncluded(id, decision.include)
+                return (
+                  <li key={decision.key} className="plan-row">
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setIncluded((prev) => ({ ...prev, [id]: e.target.checked }))}
+                      />
+                      <span>
+                        {decision.category.name}
+                        <small className="plan-reason">{decision.reason}</small>
+                      </span>
+                    </label>
+                    {checked && (
+                      <input
+                        aria-label={`Kwota: ${decision.category.name}`}
+                        inputMode="decimal"
+                        value={amountText(id, decision.amount)}
+                        onChange={(e) => setAmount(id, e.target.value)}
+                        aria-invalid={parsePLN(amountText(id, decision.amount)) === null}
+                      />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
+        </section>
+      )}
+
       <section className="plan-section">
         <h3>Przechodzą bez zmian</h3>
         {unchangedSections.length === 0 && <p className="hint">Brak – wszystkie pozycje wymagają decyzji.</p>}
@@ -532,7 +582,7 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
               <summary>
                 <span>{section.label}</span>
                 <span className="plan-group-meta">
-                  {section.items.length} {section.items.length === 1 ? 'pozycja' : 'pozycji'} · {formatPLN(sum)}/mies.
+                  {section.items.length} {section.items.length === 1 ? 'pozycja' : 'pozycji'} · {formatZl(sum)}/mies.
                 </span>
               </summary>
               <ul className="plain">
@@ -590,33 +640,33 @@ export default function NewYearPanel({ sourceYear, onDone, onCancel }: Props) {
         <dl className="forecast-rows">
           <div>
             <dt>Przychody</dt>
-            <dd>{formatPLN(draft.forecast.income)}</dd>
+            <dd>{formatZl(draft.forecast.income)}</dd>
           </div>
           <div>
             <dt>Wydatki stałe</dt>
-            <dd>−{formatPLN(draft.forecast.fixedExpenses)}</dd>
+            <dd>−{formatZl(draft.forecast.fixedExpenses)}</dd>
           </div>
           <div>
             <dt>Cele (nadpłata + oszczędności)</dt>
-            <dd>−{formatPLN(draft.forecast.goals)}</dd>
+            <dd>−{formatZl(draft.forecast.goals)}</dd>
           </div>
           <div>
             <dt>Budżet na życie</dt>
-            <dd>−{formatPLN(draft.forecast.budget)}</dd>
+            <dd>−{formatZl(draft.forecast.budget)}</dd>
           </div>
           <div className="forecast-surplus">
             <dt>Nadwyżka</dt>
-            <dd className={draft.forecast.surplus < 0 ? 'negative' : undefined}>+{formatPLN(draft.forecast.surplus)}</dd>
+            <dd className={draft.forecast.surplus < 0 ? 'negative' : undefined}>+{formatZl(draft.forecast.surplus)}</dd>
           </div>
         </dl>
         <p className="forecast-buffer">
           {draft.forecast.bufferOk
-            ? `Zapas ${formatPLN(parsePLN(safetyBuffer) ?? 0)} zachowany.${
+            ? `Zapas ${formatZl(parsePLN(safetyBuffer) ?? 0)} zachowany.${
                 draft.forecast.overBuffer > 0
-                  ? ` Ponad zapas: ${formatPLN(draft.forecast.overBuffer)}/mies. – możesz podnieść cel, np. nadpłatę do ${formatPLN(draft.forecast.maxOverpayment)} rocznie.`
+                  ? ` Ponad zapas: ${formatZl(draft.forecast.overBuffer)}/mies. – możesz podnieść cel, np. nadpłatę do ${formatZl(draft.forecast.maxOverpayment)} rocznie.`
                   : ''
               }`
-            : `Brakuje ${formatPLN(draft.forecast.bufferMissing)} do bezpiecznego zapasu.`}
+            : `Brakuje ${formatZl(draft.forecast.bufferMissing)} do bezpiecznego zapasu.`}
         </p>
         <p className="forecast-note">
           Wyjazdy, samochód i inne większe wydatki planujesz osobno albo płacisz z oszczędności.

@@ -8,11 +8,11 @@ const ITEMS: { id: MoreScreenId; title: string; description: string }[] = [
   { id: 'settings', title: 'Ustawienia', description: 'Bezpieczny zapas i synchronizacja z Google Drive.' },
 ]
 
-/** Hub „Więcej": pozostałe narzędzia aplikacji (nawigacja dolna ma cztery zakładki). */
+/** Rzadziej używane narzędzia, otwierane ikoną zębatki w nagłówku. */
 export default function MoreScreen({ onOpen }: { onOpen: (id: MoreScreenId) => void }) {
   return (
     <section className="settings">
-      <h2>Więcej</h2>
+      <h2>Narzędzia i ustawienia</h2>
       <ul className="settings-list">
         {ITEMS.map((item) => (
           <li key={item.id}>

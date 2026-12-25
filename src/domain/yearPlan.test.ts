@@ -54,6 +54,8 @@ describe('detectDecisions – przypadki do decyzji', () => {
     cat({ id: 'puste', kind: 'expense' }),
     cat({ id: 'wakacje', kind: 'expense' }),
     cat({ id: 'drogi', kind: 'expense' }),
+    cat({ id: 'zmienny', kind: 'expense', variable: true }),
+    cat({ id: 'urwane', kind: 'expense' }),
     cat({ id: 'pensja', kind: 'income' }),
   ]
   const entries: Entry[] = [
@@ -67,10 +69,12 @@ describe('detectDecisions – przypadki do decyzji', () => {
     entry('drogi', 2026, 1, 1000_00),
     entry('drogi', 2026, 2, 1000_00),
     entry('drogi', 2026, 3, 1000_00),
-    entry('drogi', 2026, 4, 1800_00),
+    ...Array.from({ length: 9 }, (_, i) => entry('drogi', 2026, i + 4, i < 4 ? 1000_00 : 1800_00)),
+    ...everyMonth('zmienny', 2026, 200_00).map((e) => (e.month === 12 ? { ...e, amount: 600_00 } : e)),
+    ...Array.from({ length: 8 }, (_, i) => entry('urwane', 2026, i + 1, 150_00)),
     ...everyMonth('pensja', 2026, 8000_00),
   ]
-  const previousEntries: Entry[] = [entry('wakacje', 2025, 7, 1500_00), entry('wakacje', 2025, 8, 1500_00)]
+  const previousEntries: Entry[] = [entry('wakacje', 2025, 7, 1500_00), entry('wakacje', 2025, 8, 1500_00), ...everyMonth('urwane', 2025, 150_00)]
   const planRules: PlanRule[] = [
     rule({ categoryId: 'rata' }), // bez daty końca
     rule({ categoryId: 'stare', to: { year: 2026, month: 6 } }),
@@ -89,6 +93,20 @@ describe('detectDecisions – przypadki do decyzji', () => {
     expect(of('stare')).toMatchObject({ kind: 'finished', include: false })
     expect(of('zero')).toMatchObject({ kind: 'finished', include: false })
     expect(of('puste')).toMatchObject({ kind: 'empty', include: false })
+    // Płacone przez cały poprzedni rok, w tym roku brak wpisów od września – koniec wpłat, nie sezon.
+    expect(of('urwane')).toMatchObject({ kind: 'finished', include: false, reason: 'ostatnia wpłata 08.2026' })
+  })
+
+  it('w trakcie roku: pozycja z kwotą w przyszłych miesiącach nie jest zakończona', () => {
+    const midYear = detectDecisions({
+      targetYear: 2027,
+      today: { year: 2026, month: 6 },
+      categories: [cat({ id: 'wakacje', kind: 'expense' })],
+      entries: [entry('wakacje', 2026, 7, 2000_00)],
+      previousEntries: [],
+      planRules: [],
+    })
+    expect(midYear.some((d) => d.kind === 'finished')).toBe(false)
   })
 
   it('rata bez daty końca prosi o ostatnią ratę', () => {
@@ -104,6 +122,7 @@ describe('detectDecisions – przypadki do decyzji', () => {
   })
 
   it('zwykłe pozycje nie trafiają do decyzji', () => {
+    expect(of('zmienny')).toBeUndefined()
     expect(of('czynsz')).toBeUndefined()
     expect(of('pensja')).toBeUndefined()
   })

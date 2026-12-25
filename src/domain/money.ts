@@ -47,6 +47,12 @@ export function toInputValue(grosze: Grosze): string {
   return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, '0')}`
 }
 
+/** Kwota do wyświetlania, w pełnych złotych: „1 235 zł” (grosze pokazujemy tylko w edycji). */
+export function formatZl(grosze: Grosze): string {
+  const zl = Math.sign(grosze) * Math.round(Math.abs(grosze) / 100)
+  return formatPLN(zl === 0 ? 0 : zl * 100).replace(/,00(?=\u00a0zł$)/, '')
+}
+
 /** Kwota bez „zł”, np. „1 234,56” (twarde spacje) – do gęstych tabel. */
 export function formatAmount(grosze: Grosze): string {
   return formatPLN(grosze).replace(/\u00a0zł$/, '')

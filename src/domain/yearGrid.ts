@@ -105,7 +105,7 @@ export interface UnusualItem {
 
 /**
  * „Co było nietypowe": wydatki roku powyżej odchylenia (>1,3 × zwykle i ≥300 zł)
- * względem 12 miesięcy przed wpisem. Notatka wpisu jest pokazywana przy pozycji.
+ * względem 12 miesięcy przed wpisem. Bez oszczędności i nadpłat. Notatka wpisu jest pokazywana przy pozycji.
  */
 export function unusualEntries(
   entries: readonly Entry[],
@@ -119,7 +119,8 @@ export function unusualEntries(
     .filter((e) => e.year === year)
     .flatMap((entry): UnusualItem[] => {
       const category = categoriesById.get(entry.categoryId)
-      if (category?.kind !== 'expense') return []
+      // Oszczędności i nadpłaty to świadome decyzje, nie „nietypowy koszt”.
+      if (category?.kind !== 'expense' || category.accounting === 'savings') return []
       const usual = usualStats(
         monthlyTotals(
           history.filter((h) => h.categoryId === entry.categoryId),
