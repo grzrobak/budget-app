@@ -1,10 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import type { AccountInput, SnapshotInput, WithdrawalInput } from '../../data'
 import { accountBalanceAt } from '../../domain/accounts'
-import { formatPLN, parsePLN, toInputValue } from '../../domain/money'
+import { answersOf, applyAnswers, canForecast, latestSnapshot } from '../../domain/accountSetup'
+import { formatPLN, formatZl, parsePLN, toInputValue } from '../../domain/money'
 import { MONTH_NAMES } from '../../domain/monthView'
 import type { Account, AccountType, Category, Entry, Id, Month, Snapshot, Withdrawal } from '../../domain/types'
 import Sheet from '../Sheet'
+import AccountStatus from './AccountStatus'
 
 const TYPE_LABELS: Record<AccountType, string> = { loan: 'kredyt', savings: 'oszczędności', other: 'inne' }
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
@@ -27,130 +29,46 @@ interface Props {
   onClose: () => void
 }
 
-/**
- * Panel konta: stan z banku (Snapshot) z różnicą do prognozy, wydatek z oszczędności (Withdrawal)
- * z listą wypłat roku oraz ustawienia konta (typ, przepływy, stała zmiana miesięczna).
- */
-export default function AccountPanel({
-  account,
-  year,
-  defaultMonth,
-  categories,
-  entries,
-  snapshots,
-  withdrawals,
-  onSaveAccount,
-  onSaveSnapshot,
-  onDeleteSnapshot,
-  onSaveWithdrawal,
-  onDeleteWithdrawal,
-  onClose,
-}: Props) {
-  // Stan z banku
-  const [snapshotMonth, setSnapshotMonth] = useState<Month>(defaultMonth)
-  const [snapshotText, setSnapshotText] = useState('')
-  // Wydatek z oszczędności
-  const [withdrawalMonth, setWithdrawalMonth] = useState<Month>(defaultMonth)
-  const [withdrawalText, setWithdrawalText] = useState('')
-  const [withdrawalNote, setWithdrawalNote] = useState('')
-  // Ustawienia konta
-  const [type, setType] = useState<AccountType>(account.type)
-  const [deltaText, setDeltaText] = useState(toInputValue(account.monthlyDelta))
-  const [flows, setFlows] = useState(account.flows)
+type View = 'main' | 'bank' | 'withdrawal' | 'setup'
 
-  const [busy, setBusy] = useState(false)
+/**
+ * Panel konta. Widok główny pokazuje stan i jeden główny przycisk; każdy formularz ma osobny widok
+ * z „Anuluj” i „Zapisz” w nagłówku, więc klawiatura ich nie zasłania.
+ */
+export default function AccountPanel(props: Props) {
+  const { account, year, defaultMonth, entries, snapshots, withdrawals, onClose } = props
+  const [view, setView] = useState<View>('main')
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const snapshotValue = parsePLN(snapshotText)
-  const withdrawalValue = parsePLN(withdrawalText)
-  const monthlyDelta = parsePLN(deltaText)
-
-  /** Prognoza na wybrany miesiąc BEZ istniejącego stanu z tego miesiąca – do porównania z bankiem. */
-  const forecast = useMemo(
-    () =>
-      accountBalanceAt(
-        account,
-        { year, month: snapshotMonth },
-        {
-          entries,
-          snapshots: snapshots.filter(
-            (s) => !(s.accountId === account.id && s.year === year && s.month === snapshotMonth),
-          ),
-          withdrawals,
-        },
-      ),
-    [account, year, snapshotMonth, entries, snapshots, withdrawals],
-  )
-  const difference = snapshotValue === null ? null : snapshotValue - forecast
-
   const accountSnapshots = snapshots
     .filter((s) => s.accountId === account.id && s.year === year)
-    .sort((a, b) => a.month - b.month)
+    .sort((a, b) => b.month - a.month)
   const accountWithdrawals = withdrawals
     .filter((w) => w.accountId === account.id && w.year === year)
-    .sort((a, b) => a.month - b.month)
+    .sort((a, b) => b.month - a.month)
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true)
-    setError(null)
+  const open = (next: View) => {
     setMessage(null)
-    try {
-      await action()
-    } catch (e) {
-      setError(String(e))
-    } finally {
-      setBusy(false)
-    }
+    setError(null)
+    setView(next)
+  }
+  const done = (text: string) => {
+    setMessage(text)
+    setView('main')
+  }
+  const remove = (action: () => Promise<void>) => {
+    setMessage(null)
+    action().catch((e: unknown) => setError(String(e)))
   }
 
-  const saveSnapshot = (e: FormEvent) => {
-    e.preventDefault()
-    if (snapshotValue === null) return
-    void run(async () => {
-      await onSaveSnapshot({ accountId: account.id, year, month: snapshotMonth, value: snapshotValue })
-      setSnapshotText('')
-      setMessage(`Zapisano stan konta: ${MONTH_NAMES[snapshotMonth - 1]} ${year}.`)
-    })
-  }
-
-  const saveWithdrawal = (e: FormEvent) => {
-    e.preventDefault()
-    if (withdrawalValue === null) return
-    void run(async () => {
-      await onSaveWithdrawal({
-        accountId: account.id,
-        year,
-        month: withdrawalMonth,
-        amount: withdrawalValue,
-        note: withdrawalNote.trim(),
-      })
-      setWithdrawalText('')
-      setWithdrawalNote('')
-      setMessage('Zapisano wydatek z oszczędności.')
-    })
-  }
-
-  const saveAccount = (e: FormEvent) => {
-    e.preventDefault()
-    if (monthlyDelta === null) return
-    void run(async () => {
-      const saved = await onSaveAccount({
-        id: account.id,
-        name: account.name,
-        type,
-        flows,
-        monthlyDelta,
-      })
-      setType(saved.type)
-      setFlows(saved.flows)
-      setDeltaText(toInputValue(saved.monthlyDelta))
-      setMessage('Zapisano ustawienia konta.')
-    })
-  }
+  if (view === 'bank') return <BankForm {...props} onCancel={() => open('main')} onDone={done} />
+  if (view === 'withdrawal') return <WithdrawalForm {...props} onCancel={() => open('main')} onDone={done} />
+  if (view === 'setup') return <SetupForm {...props} onCancel={() => open('main')} onDone={done} />
 
   return (
     <Sheet
+      key="main"
       title={account.name}
       onClose={onClose}
       actions={
@@ -159,189 +77,320 @@ export default function AccountPanel({
         </button>
       }
     >
-      {message && <p className="positive">{message}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-
-      <section className="account-panel-section">
-        <h3>Wpisz stan z banku</h3>
-        <form className="form" onSubmit={saveSnapshot}>
-          <div className="inline-fields">
-            <label className="field">
-              <span>Miesiąc</span>
-              <select value={snapshotMonth} onChange={(e) => setSnapshotMonth(Number(e.target.value))}>
-                {MONTHS.map((m) => (
-                  <option key={m} value={m}>
-                    {MONTH_NAMES[m - 1]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Saldo z banku</span>
-              <input
-                inputMode="decimal"
-                autoComplete="off"
-                value={snapshotText}
-                onChange={(e) => setSnapshotText(e.target.value)}
-                aria-invalid={snapshotText !== '' && snapshotValue === null}
-              />
-            </label>
-          </div>
-          <p className="hint">
-            Prognoza na {MONTH_NAMES[snapshotMonth - 1]}: <strong>{formatPLN(forecast)}</strong>
-            {difference !== null && (
-              <>
-                {' · '}różnica:{' '}
-                <strong className={difference >= 0 ? 'positive' : 'negative'}>{formatPLN(difference)}</strong>
-              </>
-            )}
-          </p>
-          <button type="submit" className="primary" disabled={busy || snapshotValue === null}>
-            Zapisz stan
+      <p className="positive" aria-live="polite">
+        {message}
+      </p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <AccountStatus
+        account={account}
+        asOf={{ year, month: defaultMonth }}
+        data={{ entries, snapshots, withdrawals }}
+        snapshots={snapshots}
+      />
+      <div className="account-actions">
+        <button type="button" className="primary" onClick={() => open('bank')}>
+          Wpisz stan z banku
+        </button>
+        {account.type === 'savings' && (
+          <button type="button" onClick={() => open('withdrawal')}>
+            Dodaj wydatek z oszczędności
           </button>
-        </form>
-        {accountSnapshots.length > 0 && (
-          <ul className="plain compact-list">
+        )}
+        <button type="button" onClick={() => open('setup')}>
+          {account.type === 'other' ? 'Ustawienia' : canForecast(account) ? 'Ustawienia prognozy' : 'Uzupełnij prognozę'}
+        </button>
+      </div>
+
+      {accountSnapshots.length > 0 && (
+        <details className="account-history">
+          <summary>Stany z banku w {year} ({accountSnapshots.length})</summary>
+          <ul className="plain">
             {accountSnapshots.map((s) => (
               <li key={s.id}>
-                {MONTH_NAMES[s.month - 1]}: <strong>{formatPLN(s.value)}</strong>
-                <button type="button" className="link" disabled={busy} onClick={() => void run(() => onDeleteSnapshot(s.id))}>
+                <span>{MONTH_NAMES[s.month - 1]}</span>
+                <strong>{formatZl(s.value)}</strong>
+                <button type="button" className="link" onClick={() => remove(() => props.onDeleteSnapshot(s.id))}>
                   usuń
                 </button>
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      {account.type === 'savings' && (
-        <section className="account-panel-section">
-          <h3>Wydatek z oszczędności</h3>
-          <form className="form" onSubmit={saveWithdrawal}>
-            <div className="inline-fields">
-              <label className="field">
-                <span>Miesiąc</span>
-                <select value={withdrawalMonth} onChange={(e) => setWithdrawalMonth(Number(e.target.value))}>
-                  {MONTHS.map((m) => (
-                    <option key={m} value={m}>
-                      {MONTH_NAMES[m - 1]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Kwota</span>
-                <input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={withdrawalText}
-                  onChange={(e) => setWithdrawalText(e.target.value)}
-                  aria-invalid={withdrawalText !== '' && withdrawalValue === null}
-                />
-              </label>
-            </div>
-            <label className="field">
-              <span>Notatka</span>
-              <input value={withdrawalNote} onChange={(e) => setWithdrawalNote(e.target.value)} />
-            </label>
-            <button type="submit" className="primary" disabled={busy || withdrawalValue === null}>
-              Zapisz wydatek
-            </button>
-          </form>
-          {accountWithdrawals.length > 0 && (
-            <ul className="plain compact-list">
-              {accountWithdrawals.map((w) => (
-                <li key={w.id}>
-                  {MONTH_NAMES[w.month - 1]}: <strong>{formatPLN(w.amount)}</strong>
-                  {w.note && ` – ${w.note}`}
-                  <button type="button" className="link" disabled={busy} onClick={() => void run(() => onDeleteWithdrawal(w.id))}>
-                    usuń
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        </details>
       )}
-
-      <section className="account-panel-section">
-        <h3>Ustawienia konta</h3>
-        <form className="form" onSubmit={saveAccount}>
-          <label className="field">
-            <span>Typ</span>
-            <select value={type} onChange={(e) => setType(e.target.value as AccountType)}>
-              {(['loan', 'savings', 'other'] as const).map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_LABELS[t]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Stała zmiana miesięczna (np. −kapitał raty)</span>
-            <input
-              inputMode="decimal"
-              autoComplete="off"
-              value={deltaText}
-              onChange={(e) => setDeltaText(e.target.value)}
-              aria-invalid={deltaText !== '' && monthlyDelta === null}
-            />
-          </label>
-          <div className="account-flows">
-            <span>Przepływy:</span>
-            {flows.map((flow, i) => (
-              <span key={i} className="account-flow">
-                <select
-                  aria-label={`Kategoria przepływu ${i + 1}`}
-                  value={flow.categoryId}
-                  onChange={(e) =>
-                    setFlows((prev) => prev.map((f, j) => (j === i ? { ...f, categoryId: e.target.value } : f)))
-                  }
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                {' × '}
-                <select
-                  aria-label={`Mnożnik przepływu ${i + 1}`}
-                  value={flow.factor}
-                  onChange={(e) =>
-                    setFlows((prev) => prev.map((f, j) => (j === i ? { ...f, factor: Number(e.target.value) } : f)))
-                  }
-                >
-                  <option value={1}>+1</option>
-                  <option value={-1}>−1</option>
-                </select>
-                <button type="button" className="link" onClick={() => setFlows((prev) => prev.filter((_, j) => j !== i))}>
+      {accountWithdrawals.length > 0 && (
+        <details className="account-history">
+          <summary>Wydatki z oszczędności w {year} ({accountWithdrawals.length})</summary>
+          <ul className="plain">
+            {accountWithdrawals.map((w) => (
+              <li key={w.id}>
+                <span>
+                  {MONTH_NAMES[w.month - 1]}
+                  {w.note && ` · ${w.note}`}
+                </span>
+                <strong>{formatZl(w.amount)}</strong>
+                <button type="button" className="link" onClick={() => remove(() => props.onDeleteWithdrawal(w.id))}>
                   usuń
                 </button>
-              </span>
+              </li>
             ))}
-            <button
-              type="button"
-              className="link"
-              disabled={categories.length === 0}
-              onClick={() => {
-                const used = new Set(flows.map((f) => f.categoryId))
-                const category = categories.find((c) => !used.has(c.id))
-                if (category) setFlows((prev) => [...prev, { categoryId: category.id, factor: 1 }])
-              }}
-            >
-              Dodaj przepływ
-            </button>
-          </div>
-          <p className="hint">
-            Podpowiedź: wpłaty na oszczędności → konto oszczędności ×+1, nadpłata kredytu → konto kredytu ×−1,
-            rata kredytu → stała zmiana miesięczna ok. −kapitał.
-          </p>
-          <button type="submit" className="primary" disabled={busy || monthlyDelta === null}>
-            Zapisz ustawienia
-          </button>
-        </form>
-      </section>
+          </ul>
+        </details>
+      )}
     </Sheet>
+  )
+}
+
+type FormProps = Props & { onCancel: () => void; onDone: (message: string) => void }
+
+/** Wspólna rama formularza: „Anuluj” i „Zapisz” u góry, błąd zapisu pod nagłówkiem. */
+function FormSheet({
+  title,
+  canSave,
+  onSave,
+  onCancel,
+  onClose,
+  children,
+}: {
+  title: string
+  canSave: boolean
+  onSave: () => Promise<void>
+  onCancel: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!canSave || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onSave()
+    } catch (err) {
+      setError(String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet
+      key={title}
+      title={title}
+      onClose={onClose}
+      header={
+        <div className="edit-header">
+          <button type="button" className="link" onClick={onCancel}>
+            Anuluj
+          </button>
+          <div className="edit-title">
+            <h2>{title}</h2>
+          </div>
+          <button type="submit" form="account-form" className="primary" disabled={!canSave || busy}>
+            Zapisz
+          </button>
+        </div>
+      }
+    >
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <form id="account-form" className="form" onSubmit={(e) => void submit(e)}>
+        {children}
+      </form>
+    </Sheet>
+  )
+}
+
+function AmountField({
+  label,
+  value,
+  onChange,
+  autoFocus,
+}: {
+  label: string
+  value: string
+  onChange: (text: string) => void
+  autoFocus?: boolean
+}) {
+  const invalid = value !== '' && parsePLN(value) === null
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        inputMode="decimal"
+        autoComplete="off"
+        data-autofocus={autoFocus || undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={invalid}
+      />
+      {invalid && <small className="error">Wpisz kwotę, np. 1200 albo 1200,50</small>}
+    </label>
+  )
+}
+
+function MonthField({ value, onChange }: { value: Month; onChange: (month: Month) => void }) {
+  return (
+    <label className="field">
+      <span>Miesiąc</span>
+      <select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {MONTHS.map((m) => (
+          <option key={m} value={m}>
+            {MONTH_NAMES[m - 1]}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function BankForm({ account, year, defaultMonth, entries, snapshots, withdrawals, onSaveSnapshot, onClose, onCancel, onDone }: FormProps) {
+  const [month, setMonth] = useState<Month>(defaultMonth)
+  const [text, setText] = useState('')
+  const value = parsePLN(text)
+
+  // Porównanie z prognozą BEZ stanu wpisanego już w tym miesiącu; bez ustawień albo wcześniejszego stanu nie ma czego porównać.
+  const others = snapshots.filter((s) => !(s.accountId === account.id && s.year === year && s.month === month))
+  const comparable = canForecast(account) && latestSnapshot(others, account.id, { year, month }) !== null
+  const forecast = accountBalanceAt(account, { year, month }, { entries, snapshots: others, withdrawals })
+  const difference = value === null ? 0 : value - forecast
+
+  return (
+    <FormSheet
+      title="Stan z banku"
+      canSave={value !== null}
+      onCancel={onCancel}
+      onClose={onClose}
+      onSave={async () => {
+        await onSaveSnapshot({ accountId: account.id, year, month, value: value! })
+        onDone(`✓ Zapisano stan: ${MONTH_NAMES[month - 1]} ${year}`)
+      }}
+    >
+      <AmountField
+        label={account.type === 'loan' ? 'Ile zostało do spłaty' : 'Ile jest na koncie'}
+        value={text}
+        onChange={setText}
+        autoFocus
+      />
+      <MonthField value={month} onChange={setMonth} />
+      {comparable && value !== null && (
+        <p className="hint">
+          {difference === 0
+            ? 'Zgadza się z prognozą.'
+            : `To o ${formatPLN(Math.abs(difference))} ${difference > 0 ? 'więcej' : 'mniej'} niż w prognozie (${formatPLN(forecast)}).`}
+        </p>
+      )}
+    </FormSheet>
+  )
+}
+
+function WithdrawalForm({ account, year, defaultMonth, onSaveWithdrawal, onClose, onCancel, onDone }: FormProps) {
+  const [month, setMonth] = useState<Month>(defaultMonth)
+  const [text, setText] = useState('')
+  const [note, setNote] = useState('')
+  const value = parsePLN(text)
+  return (
+    <FormSheet
+      title="Wydatek z oszczędności"
+      canSave={value !== null}
+      onCancel={onCancel}
+      onClose={onClose}
+      onSave={async () => {
+        await onSaveWithdrawal({ accountId: account.id, year, month, amount: value!, note: note.trim() })
+        onDone('✓ Zapisano wydatek')
+      }}
+    >
+      <AmountField label="Kwota" value={text} onChange={setText} autoFocus />
+      <label className="field">
+        <span>Na co</span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <MonthField value={month} onChange={setMonth} />
+    </FormSheet>
+  )
+}
+
+function SetupForm({ account, categories, onSaveAccount, onClose, onCancel, onDone }: FormProps) {
+  const initial = answersOf(account)
+  const [type, setType] = useState<AccountType>(account.type)
+  const [monthlyText, setMonthlyText] = useState(initial.monthly === 0 ? '' : toInputValue(initial.monthly))
+  const [categoryId, setCategoryId] = useState<Id | ''>(initial.categoryId ?? '')
+  const monthly = monthlyText.trim() === '' ? 0 : parsePLN(monthlyText)
+
+  // Najpierw pozycje rozliczane jako oszczędności (tam zwykle są nadpłaty i wpłaty), potem reszta.
+  const options = categories
+    .filter((c) => c.id === categoryId || (c.kind === 'expense' && !c.archived))
+    .sort((a, b) => {
+      const rank = (c: Category) => (c.kind === 'expense' && c.accounting === 'savings' ? 0 : 1)
+      return rank(a) - rank(b) || a.name.localeCompare(b.name, 'pl')
+    })
+  const alsoCounted =
+    type === account.type
+      ? account.flows.slice(1).flatMap((f) => categories.find((c) => c.id === f.categoryId && c.id !== categoryId)?.name ?? [])
+      : []
+
+  const changeType = (next: AccountType) => {
+    setType(next)
+    // Odpowiedzi dla kredytu nie pasują do oszczędności i odwrotnie.
+    const keep = next === account.type
+    setMonthlyText(keep && initial.monthly !== 0 ? toInputValue(initial.monthly) : '')
+    setCategoryId(keep ? (initial.categoryId ?? '') : '')
+  }
+
+  return (
+    <FormSheet
+      title="Prognoza"
+      canSave={monthly !== null}
+      onCancel={onCancel}
+      onClose={onClose}
+      onSave={async () => {
+        await onSaveAccount({
+          id: account.id,
+          name: account.name,
+          ...applyAnswers(account, type, { monthly: monthly!, categoryId: categoryId || null }),
+        })
+        onDone('✓ Zapisano ustawienia')
+      }}
+    >
+      {type === 'loan' && (
+        <>
+          <AmountField label="Ile kapitału spłacasz w racie?" value={monthlyText} onChange={setMonthlyText} />
+          <p className="hint">Sam kapitał, bez odsetek. Znajdziesz go w harmonogramie spłat.</p>
+        </>
+      )}
+      {type !== 'other' && (
+        <label className="field">
+          <span>{type === 'loan' ? 'Która pozycja to nadpłata?' : 'Która pozycja to wpłata?'}</span>
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">{type === 'loan' ? 'nie nadpłacam' : 'żadna'}</option>
+            {options.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {alsoCounted.length > 0 && <p className="hint">Liczą się też: {alsoCounted.join(', ')}.</p>}
+      {type === 'savings' && account.type === 'savings' && initial.monthly !== 0 && (
+        <AmountField label="Ile dochodzi co miesiąc poza budżetem?" value={monthlyText} onChange={setMonthlyText} />
+      )}
+      <label className="field">
+        <span>Co to za konto?</span>
+        <select value={type} onChange={(e) => changeType(e.target.value as AccountType)}>
+          {(['loan', 'savings', 'other'] as const).map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABELS[t]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </FormSheet>
   )
 }

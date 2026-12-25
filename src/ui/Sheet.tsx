@@ -16,7 +16,10 @@ export default function Sheet({ title, onClose, header, actions, children }: Pro
 
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    // showModal ustawia fokus na pierwszym przycisku; formularz może wskazać swoje pole.
+    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus()
   }, [])
 
   return (

@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { accountBalanceAt, accountYearBalances, type AccountData } from '../../domain/accounts'
-import { formatZl } from '../../domain/money'
+import { accountYearBalances, type AccountData } from '../../domain/accounts'
+import { canForecast, latestSnapshot } from '../../domain/accountSetup'
 import type { AccountType, Id } from '../../domain/types'
 import { useYearData } from '../month/useYearData'
 import Sparkline from '../Sparkline'
 import GoalsSection from '../month/GoalsSection'
 import AccountPanel from './AccountPanel'
+import AccountStatus from './AccountStatus'
 
 const TYPE_LABELS: Record<AccountType, string> = { loan: 'kredyt', savings: 'oszczędności', other: 'inne' }
 
@@ -85,9 +86,10 @@ export default function BalancesScreen() {
           <ul className="account-list plain">
             {data.accounts.map((account) => {
               const asOf = { year, month: defaultMonth }
-              const current = accountBalanceAt(account, asOf, accountData)
-              const forecast = accountBalanceAt(account, { year, month: 12 }, accountData)
-              const balances = accountYearBalances(account, year, accountData)
+              // Wykres od pierwszego znanego stanu – wcześniejsze zera byłyby mylące.
+              const balances = accountYearBalances(account, year, accountData).filter(
+                (_, i) => latestSnapshot(data.snapshots, account.id, { year, month: i + 1 }) !== null,
+              )
               return (
                 <li key={account.id}>
                   <article className="card account-card">
@@ -95,11 +97,12 @@ export default function BalancesScreen() {
                       <strong>{account.name}</strong>
                       <span className="account-type">{TYPE_LABELS[account.type]}</span>
                     </header>
-                    <p className="account-balance">{formatZl(current)}</p>
-                    <Sparkline values={balances} label={`Saldo konta ${account.name} w ${year}`} />
-                    <p className="hint">prognoza 31.12: {formatZl(forecast)}</p>
+                    <AccountStatus account={account} asOf={asOf} data={accountData} snapshots={data.snapshots} />
+                    {canForecast(account) && balances.length > 1 && (
+                      <Sparkline values={balances} label={`Saldo konta ${account.name} w ${year}`} />
+                    )}
                     <button type="button" onClick={() => setOpenAccountId(account.id)}>
-                      Stan, wypłaty, ustawienia
+                      Otwórz
                     </button>
                   </article>
                 </li>
