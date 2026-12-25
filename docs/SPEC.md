@@ -72,10 +72,11 @@ Na telefonie: nadwyżka roku i 12 wierszy z nadwyżką miesiąca; dotknięcie ot
 
 ### Cele (cele roku, salda i oszczędności)
 - Cele roku: postęp i jedno zdanie, czy cel będzie osiągnięty, albo ile zabraknie.
-- Lista kont: saldo bieżące, prognoza na koniec roku, wykres.
-- „Wpisz stan z banku” (Snapshot) z widoczną różnicą względem prognozy.
-- „Wydatek z oszczędności” (Withdrawal): kwota, notatka, miesiąc. Lista wypłat w roku.
-- Ustawienia konta: przepływy i stała zmiana miesięczna.
+- Konto pokazuje tylko: kwotę, z którego stanu z banku pochodzi, i prognozę na koniec roku. Bez danych do prognozy zamiast niej jest „Uzupełnij, żeby zobaczyć prognozę” (prognoza równa ostatniemu stanowi byłaby myląca).
+- „Wpisz stan z banku” (Snapshot): kwota i miesiąc, z różnicą względem prognozy.
+- „Dodaj wydatek z oszczędności” (Withdrawal): kwota, na co, miesiąc. Listy stanów i wydatków roku są zwinięte.
+- Ustawienia prognozy jako pytania, bez znaków i mnożników. Kredyt: „Ile kapitału spłacasz w racie?” i „Która pozycja to nadpłata?”. Oszczędności: „Która pozycja to wpłata?”. Znak wynika z rodzaju konta.
+- Każdy formularz to osobny widok panelu, „Anuluj” i „Zapisz” w nagłówku.
 
 ### Plan nowego roku (kreator)
 1. **Do decyzji**: tylko pozycje wymagające decyzji. Rata bez daty końca – ustaw ostatnią ratę. Wydatki powtarzające się w tych samych miesiącach (rozpoznane z notatek i historii) – zaplanuj. Zmiana kwoty w ostatnich miesiącach – wybierz nową.
