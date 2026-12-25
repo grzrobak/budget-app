@@ -1,4 +1,4 @@
-import { formatAmount, type Grosze } from '../../domain/money'
+import { formatZl, type Grosze } from '../../domain/money'
 import { MONTH_NAMES } from '../../domain/monthView'
 import type { YearSummary } from '../../domain/summary'
 import type { Category, Month } from '../../domain/types'
@@ -23,6 +23,9 @@ interface Props {
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
+
+/** Pełne złote bez „zł” – w tabeli liczy się czytelność, grosze są w panelu edycji. */
+const formatAmount = (value: Grosze): string => formatZl(value).replace(/\u00a0zł$/, '')
 
 const previousText = (value: Grosze | null): string => (value === null || value === 0 ? '' : formatAmount(value))
 

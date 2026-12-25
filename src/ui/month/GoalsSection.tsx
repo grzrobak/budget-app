@@ -1,5 +1,5 @@
 import { goalProgress } from '../../domain/goals'
-import { formatPLN } from '../../domain/money'
+import { formatZl } from '../../domain/money'
 import type { Account, Category, Entry, Goal, Month, Snapshot, Withdrawal } from '../../domain/types'
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
 const percent = (value: number, target: number): number =>
   target <= 0 ? 0 : Math.max(0, Math.min(100, Math.round((value / target) * 100)))
 
-/** „Cele roku": postęp i prognoza każdego celu. */
+/** „Cele roku": postęp każdego celu i odpowiedź, czy uda się go osiągnąć do końca roku. */
 export default function GoalsSection({
   goals,
   categories,
@@ -52,15 +52,16 @@ export default function GoalsSection({
               <div className="goal-head">
                 <strong>{category?.name ?? account?.name ?? 'Cel'}</strong>
                 <span>
-                  {formatPLN(progress.achieved)} / {formatPLN(goal.target)}
+                  {formatZl(progress.achieved)} / {formatZl(goal.target)}
                 </span>
               </div>
               <div className="progress">
                 <div className="progress-fill" style={{ width: `${percent(progress.achieved, goal.target)}%` }} />
               </div>
-              <p className="progress-label">
-                prognoza na koniec roku: {formatPLN(progress.forecast)}
-                {progress.reached && ' · osiągnięty ✓'}
+              <p className={progress.reached ? 'goal-verdict positive' : 'goal-verdict negative'}>
+                {progress.reached
+                  ? '✓ Na koniec roku cel będzie osiągnięty'
+                  : `Na koniec roku zabraknie ${formatZl(goal.target - progress.forecast)}`}
               </p>
             </li>
           )

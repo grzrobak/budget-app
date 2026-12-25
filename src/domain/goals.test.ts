@@ -22,10 +22,10 @@ const e = (month: number, amount: number, planned = amount, year = 2026) => ({
 })
 
 describe('goalProgress – postęp i prognoza celu', () => {
-  it('cel wpłat: przeszłe i bieżące miesiące kwotą, przyszłe planem', () => {
+  it('cel wpłat: prognoza bierze bieżące kwoty, także poprawione w przyszłych miesiącach', () => {
     const progress = goalProgress(goal(), {
       asOf: { year: 2026, month: 3 },
-      entries: [e(1, 1000_00), e(2, 1200_00), e(3, 800_00, 1000_00), e(4, 0, 1500_00)],
+      entries: [e(1, 1000_00), e(2, 1200_00), e(3, 800_00, 1000_00), e(4, 1500_00, 2000_00)],
     })
     expect(progress).toEqual({
       achieved: 3000_00,

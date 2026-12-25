@@ -69,7 +69,7 @@ export default function EditEntrySheet({
   const [note, setNote] = useState(entry.note)
   const categoryIncludes = category.kind === 'income' ? category.includeInBalance : null
   const [included, setIncluded] = useState(category.kind === 'income' ? incomeIncluded(entry, category) : true)
-  const [strategy, setStrategy] = useState<ShortfallStrategy>('next')
+  const [strategy, setStrategy] = useState<ShortfallStrategy>('skip')
   const [busy, setBusy] = useState(false)
 
   const amount = parsePLN(amountText)
@@ -281,13 +281,21 @@ export default function EditEntrySheet({
         {goal && difference > 0 && (
           <>
             <p className="shortfall-line">
-              Brakujące {formatPLN(difference)}: dołóż{' '}
+              {strategy === 'skip' ? (
+                `O ${formatPLN(difference)} mniej niż w planie. Kolejne miesiące bez zmian.`
+              ) : strategy === 'spread' ? (
+                `Brakujące ${formatPLN(difference)}: rozłóż na kolejne wpisy`
+              ) : (
+                <>
+                  Brakujące {formatPLN(difference)}: dołóż{' '}
               {nextEntry ? `w ${MONTH_NAMES[nextEntry.month - 1]} ${nextEntry.year}` : 'w kolejnym wpisie'}
               {nextEntry && ` (${formatPLN(nextEntry.amount + difference)})`}
+                </>
+              )}
             </p>
             <div className="choice-buttons" role="group" aria-label="Co zrobić z brakującą kwotą">
               <button type="button" aria-pressed={strategy === 'skip'} onClick={() => setStrategy('skip')}>
-                Odpuść
+                Tylko ten miesiąc
               </button>
               <button type="button" aria-pressed={strategy === 'next'} onClick={() => setStrategy('next')}>
                 {nextEntry ? MONTH_NAMES[nextEntry.month - 1] : 'Następny'}

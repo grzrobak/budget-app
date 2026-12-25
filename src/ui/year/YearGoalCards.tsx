@@ -1,6 +1,6 @@
 import { accountBalanceAt, accountYearBalances, type AccountData } from '../../domain/accounts'
 import { goalProgress } from '../../domain/goals'
-import { formatPLN } from '../../domain/money'
+import { formatZl } from '../../domain/money'
 import { pluralPl } from '../../domain/monthView'
 import type { Account, Category, Entry, Goal, Month, Snapshot, Withdrawal } from '../../domain/types'
 
@@ -76,15 +76,15 @@ export default function YearGoalCards({
             <span className="year-card-label">Cel · {goal.type === 'balance' ? 'saldo' : 'wpłaty'}</span>
             <strong>{category?.name ?? account?.name ?? 'Cel'}</strong>
             <p className="year-card-value">
-              {formatPLN(progress.achieved)} <small>/ {formatPLN(goal.target)}</small>
+              {formatZl(progress.achieved)} <small>/ {formatZl(goal.target)}</small>
             </p>
             <div className="progress">
               <div className="progress-fill" style={{ width: `${percent(progress.achieved, goal.target)}%` }} />
             </div>
             <small>
               {missing > 0 &&
-                `Brakuje ${formatPLN(missing)}${missedMonths.length > 0 ? ` – w ${missedMonths.length} ${pluralPl(missedMonths.length, 'miesiącu', 'miesiącach', 'miesiącach')} nie było wpłaty` : ''}. `}
-              prognoza: {formatPLN(progress.forecast)}
+                `Brakuje ${formatZl(missing)}${missedMonths.length > 0 ? ` – w ${missedMonths.length} ${pluralPl(missedMonths.length, 'miesiącu', 'miesiącach', 'miesiącach')} nie było wpłaty` : ''}. `}
+              prognoza: {formatZl(progress.forecast)}
               {progress.reached && ' ✓'}
             </small>
           </article>
@@ -113,18 +113,18 @@ export default function YearGoalCards({
           <article key={account.id} className="card year-card account-card">
             <span className="year-card-label">{TYPE_LABELS[account.type]}</span>
             <strong>{account.name}</strong>
-            <p className="year-card-value">{formatPLN(current)}</p>
+            <p className="year-card-value">{formatZl(current)}</p>
             <MonthBars values={balances} />
             <small>
               {change === 0
                 ? 'bez zmian w roku'
-                : `${change > 0 ? '+' : '−'}${formatPLN(Math.abs(change))} w ${year} (od ${formatPLN(start)})`}
+                : `${change > 0 ? '+' : '−'}${formatZl(Math.abs(change))} w ${year} (od ${formatZl(start)})`}
               {payoffYears !== null &&
                 `. W tym tempie spłata za ok. ${payoffYears} ${pluralPl(payoffYears, 'rok', 'lata', 'lat')}.`}
             </small>
             {account.type === 'savings' && (
               <small>
-                wpłacone w roku {formatPLN(contributions)} · wydane z oszczędności {formatPLN(withdrawalsTotal)}
+                wpłacone w roku {formatZl(contributions)} · wydane z oszczędności {formatZl(withdrawalsTotal)}
               </small>
             )}
           </article>

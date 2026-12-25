@@ -35,41 +35,51 @@ Plan nie obejmuje wszystkiego. Drobne, niecykliczne wydatki (ubrania, więcej pa
 - Zostaje = przychody wliczane − Koszty.
 - Nadwyżka = Zostaje − budżet na życie. Porównywana z `safetyBuffer`: zapas zachowany albo brakuje X.
 - **Saldo konta w miesiącu**: jeśli jest Snapshot, to jego wartość. W przeciwnym razie saldo poprzedniego miesiąca + `monthlyDelta` + Σ(`amount` × `factor` przepływów) − wypłaty z oszczędności. Snapshot nadpisuje prognozę, a kolejne miesiące liczą się od niego. Tak samo działa ręczne nadpisanie formuły w arkuszu.
-- **Cel**: `contributions` to suma wpisów w roku (z planem na przyszłe miesiące) wobec celu. `balance` to prognozowane saldo na grudzień wobec celu.
+- **Cel**: `contributions` to suma bieżących kwot całego roku (także poprawionych w przyszłych miesiącach) wobec celu. `balance` to prognozowane saldo na grudzień wobec celu.
 - **„Zwykle”**: średnia z 12 poprzednich miesięcy (grupa lub pozycja). **Odchylenie**: wartość > 1,3 × zwykle i różnica ≥ 300 zł. Dla pozycji zmiennych podawaj też zakres min–max z 12 miesięcy.
 - **Maksymalna kwota celu**: największa kwota wpisu celu w miesiącu, przy której nadwyżka ≥ zapas.
 
 ## Ekrany
 
+### Zasada układu
+Trzy zakładki: **Miesiąc**, **Rok**, **Cele**. Każda odpowiada na jedno pytanie. Narzędzia (plan roku, kategorie, import, kopia zapasowa, ustawienia) są pod ikoną w nagłówku. Kwoty bez groszy, grosze tylko w edycji.
+
 ### Miesiąc (telefon, ekran główny)
 1. Nawigacja miesiącami.
-2. Karta podsumowania: „Po opłaceniu wszystkiego zostaje”, budżet na życie, nadwyżka, stan zapasu („zapas zachowany, ponad zapas X”), pasek opłaconych (liczba pozycji) i kwota „do zapłaty jeszcze”.
-3. **Do zapłaty ręcznie**: tylko niezapłacone wpisy `manual`. Odhaczanie jednym dotknięciem. Pozycje zmienne mają „≈ kwota” i podpowiedź „wpisz kwotę z rachunku”. Ostrzeżenie, gdy kwota jest wyższa niż zwykle.
-4. **Zlecenia stałe**: jeden zwinięty wiersz („N · suma · wszystkie przeszły”), rozwijany.
-5. **Na co idzie w tym miesiącu**: grupy z paskiem i kreską „zwykle”. Wyróżniona grupa z odchyleniem, z opisem (np. „od sierpnia +X/mies.”) i informacją o zakończonych ratach.
-6. **Cele roku**: postęp i prognoza.
-7. „Dodaj pozycję od tego miesiąca” (ten sam formularz co w planie roku).
+2. Jedna liczba: **nadwyżka**, pod nią „zapas zachowany” albo ile brakuje. Składniki (przychody, wydatki, budżet na życie) są zwinięte w „Skąd ta kwota”.
+3. Przełącznik **Do zapłaty (N) / Wszystko**.
+   - „Do zapłaty”: niezapłacone wydatki z kwotą. Odhaczenie usuwa wiersz z listy i pokazuje „Cofnij”. Niezapłacone zlecenia stałe to jeden wiersz „Odhacz wszystkie”.
+   - „Wszystko”: przychody i grupy, domyślnie zwinięte, z sumą, liczbą zapłaconych i ostrzeżeniem „X więcej niż zwykle”. Pozycje z kwotą 0 są schowane pod „Zakończone (0 zł)”.
+4. **Zapłacone musi być widoczne od razu**: pełne zielone kółko z ptaszkiem, zielone tło wiersza i podpis „zapłacone”, a nie sam kolor. Odhaczenie nie przestawia wierszy.
+5. **Zmiana kwoty w wierszu**: dotknięcie kwoty, wpisanie, „Zapisz”. Zmienia się **tylko ten miesiąc**. Potem można wybrać „Zmień też kolejne” (późniejsze niezapłacone wpisy tego roku; zakończone, czyli 0, zostają) albo „Cofnij”.
+6. Dotknięcie nazwy otwiera panel szczegółów. „Dodaj pozycję od tego miesiąca” jest pod listą „Wszystko”.
+
+### Koniec wpłat
+Kwota 0 albo brak wpisu zwykle oznacza koniec wpłat. Wyjątkiem są wydatki sezonowe: w poprzednim roku w tych samych miesiącach też nic nie było.
 
 ### Panel edycji kwoty (bottom sheet)
 - **Musi działać z otwartą klawiaturą.** „Anuluj” i „Zapisz” są w nagłówku panelu, nigdy na dole. Wszystko istotne mieści się nad klawiaturą (ok. 300 px). Szybkie kwoty są w jednym rzędzie przewijanym poziomo. W PWA: `interactive-widget=resizes-content` w meta viewport i testy na prawdziwym telefonie.
 - Pole kwoty (`inputmode="decimal"`), szybkie kwoty (plan, ostatnie miesiące, średnia, a dla celów „Maks.” przy zachowanym zapasie), „Zapłacone”.
 - Skutek na żywo: nadwyżka miesiąca ze stanem zapasu, a dla pozycji celu postęp celu.
-- Mniejsza kwota celu niż w planie: wybór „Odpuść / Dołóż w następnym miesiącu / Rozłóż na resztę roku (lub na kolejny rok)”. Domyślnie „dołóż w następnym”, więc samo „Zapisz” wystarczy. Wybór zmienia `amount` przyszłych wpisów, ale nie `planned`.
+- Mniejsza kwota celu niż w planie: wybór „Tylko ten miesiąc / Dołóż w następnym miesiącu / Rozłóż na resztę roku (lub na kolejny rok)”. Domyślnie zmienia się tylko ten miesiąc; przeniesienie różnicy to świadomy wybór. Wybór zmienia `amount` przyszłych wpisów, ale nie `planned`.
 
-### Rok (komputer, responsywnie)
+### Rok
+Na telefonie: nadwyżka roku i 12 wierszy z nadwyżką miesiąca; dotknięcie otwiera miesiąc. Poniżej zwinięte „Nietypowe koszty”. Na szerokim ekranie:
 - Karty: przychody, wydatki, zostaje, nadwyżka (z liczbą miesięcy poniżej zapasu).
 - Karty celów i sald: postęp, prognoza na 31.12, mini-wykres salda. Dla oszczędności: wpłaty i wypłaty w roku.
 - Tabela: grupy × 12 miesięcy + suma + poprzedni rok. Odchylenia podświetlone, bieżący miesiąc wyróżniony. Wiersze stopki: przychody, zostaje, nadwyżka. Kliknięcie grupy rozwija pozycje z planem i rzeczywistością. Kliknięcie komórki otwiera panel edycji, także dla przyszłych miesięcy.
-- Lista „Co było nietypowe”: automatyczne odchylenia z notatkami wpisów.
+- Lista „Co było nietypowe”: automatyczne odchylenia z notatkami wpisów, bez oszczędności i nadpłat (to świadome decyzje).
 
-### Salda i oszczędności
+### Cele (cele roku, salda i oszczędności)
+- Cele roku: postęp i jedno zdanie, czy cel będzie osiągnięty, albo ile zabraknie.
 - Lista kont: saldo bieżące, prognoza na koniec roku, wykres.
 - „Wpisz stan z banku” (Snapshot) z widoczną różnicą względem prognozy.
 - „Wydatek z oszczędności” (Withdrawal): kwota, notatka, miesiąc. Lista wypłat w roku.
 - Ustawienia konta: przepływy i stała zmiana miesięczna.
 
 ### Plan nowego roku (kreator)
-1. **Do decyzji**: tylko pozycje wymagające decyzji. Raty zakończone (minęła data `to` albo kwota 0 przez ostatnie miesiące) – domyślnie usuń. Pozycje bez kwot w roku – usuń. Rata bez daty końca – ustaw ostatnią ratę. Wydatki powtarzające się w tych samych miesiącach (rozpoznane z notatek i historii) – zaplanuj. Zmiana kwoty w ostatnich miesiącach – wybierz nową.
+1. **Do decyzji**: tylko pozycje wymagające decyzji. Rata bez daty końca – ustaw ostatnią ratę. Wydatki powtarzające się w tych samych miesiącach (rozpoznane z notatek i historii) – zaplanuj. Zmiana kwoty w ostatnich miesiącach – wybierz nową.
+   Pozycje zakończone (minęła data `to`, kwota 0 albo brak wpłat na końcu roku) są pomijane automatycznie i widoczne na zwiniętej liście „Zakończone”, z której można je przywrócić.
 2. **Nowe pozycje**: formularz (nazwa, grupa, kwota, częstotliwość: co miesiąc z od–do / wybrane miesiące / jednorazowo, zlecenie, kwota zmienna).
 3. **Przechodzą bez zmian**: grupy z liczbą pozycji i sumą, z możliwością rozwinięcia i poprawy.
 4. **Cele i ustawienia**: cel nadpłaty w roku, docelowy stan oszczędności, budżet na życie, bezpieczny zapas.

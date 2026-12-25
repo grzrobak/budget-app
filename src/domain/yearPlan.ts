@@ -49,6 +49,8 @@ export interface DecisionContext {
   planRules: readonly PlanRule[]
 }
 
+const MONTHS: Month[] = Array.from({ length: 12 }, (_, i) => i + 1)
+
 const INSTALLMENT_WORDS = ['rata', 'raty', 'kredyt', 'leasing', 'pożyczka', 'hipoteka']
 
 const looksLikeInstallment = (name: string): boolean => {
@@ -71,16 +73,19 @@ const monthLabelList = (months: readonly Month[]): string =>
 
 /**
  * Wykrywa pozycje wymagające decyzji przed nowym rokiem:
- * - zakończone raty (koniec reguły albo same zera na końcu roku) – domyślnie usuń,
- * - pozycje bez wpisów w roku – domyślnie usuń,
+ * - zakończone wpłaty (koniec reguły, kwota 0 albo brak wpisu na końcu roku) – domyślnie pomijane,
+ * - pozycje bez wpisów w roku – domyślnie pomijane,
  * - raty bez daty końca – ustaw ostatnią ratę,
  * - wydatki powtarzające się w tych samych miesiącach – zaplanuj w tych miesiącach,
- * - zmiana kwoty w ostatnich miesiącach – wybierz nową kwotę.
+ * - zmiana kwoty w ostatnich miesiącach – wybierz nową kwotę (bez pozycji o zmiennej kwocie).
  * Jedna decyzja na pozycję (pierwszy pasujący przypadek).
  */
 export function detectDecisions(context: DecisionContext): PlanDecision[] {
   const { targetYear, today, categories, entries, previousEntries, planRules } = context
   const end = monthOrdinal(today)
+  /** Ostatni miesiąc roku źródłowego, który już trwa albo minął (0 = rok jeszcze się nie zaczął). */
+  const sourceYear = targetYear - 1
+  const lastMonth = today.year > sourceYear ? 12 : today.year === sourceYear ? today.month : 0
   const byCategory = new Map<Id, Entry[]>()
   for (const e of entries) byCategory.set(e.categoryId, [...(byCategory.get(e.categoryId) ?? []), e])
   const previousMonths = new Map<Id, Set<Month>>()
@@ -113,18 +118,8 @@ export function detectDecisions(context: DecisionContext): PlanDecision[] {
       until: null,
     }
 
-    if (endedRule || (past.length >= 3 && past.slice(-3).every((e) => e.amount === 0)) || (past.length > 0 && nonZero.length === 0)) {
-      decisions.push({
-        ...base,
-        key: `finished:${category.id}`,
-        kind: 'finished',
-        include: false,
-        reason: endedRule
-          ? `rata skończyła się w ${String(endedRule.to!.month).padStart(2, '0')}.${endedRule.to!.year}`
-          : 'kwota 0 przez ostatnie miesiące',
-      })
-      continue
-    }
+    const monthsUsed = [...new Set(nonZero.map((e) => e.month))].sort((a, b) => a - b)
+    const previous = previousMonths.get(category.id) ?? new Set<Month>()
 
     if (all.length === 0) {
       decisions.push({
@@ -133,6 +128,28 @@ export function detectDecisions(context: DecisionContext): PlanDecision[] {
         kind: 'empty',
         include: false,
         reason: 'brak wpisów w tym roku',
+      })
+      continue
+    }
+
+    // Kwota 0 albo brak wpisu na końcu roku oznacza koniec wpłat – chyba że w poprzednim roku w tych
+    // miesiącach też nic nie było (wydatek sezonowy, np. raz w roku).
+    const lastUsed = monthsUsed.at(-1) ?? 0
+    const gap = MONTHS.filter((m) => m > lastUsed && m <= lastMonth)
+    const plannedLater = all.some((e) => e.month > lastMonth && e.amount !== 0)
+    const paymentsEnded =
+      gap.length > 0 && !plannedLater && (previous.size === 0 || gap.some((m) => previous.has(m)))
+    if (endedRule || paymentsEnded) {
+      decisions.push({
+        ...base,
+        key: `finished:${category.id}`,
+        kind: 'finished',
+        include: false,
+        reason: endedRule
+          ? `ostatnia rata ${String(endedRule.to!.month).padStart(2, '0')}.${endedRule.to!.year}`
+          : lastUsed === 0
+            ? 'bez wpłat w tym roku'
+            : `ostatnia wpłata ${String(lastUsed).padStart(2, '0')}.${targetYear - 1}`,
       })
       continue
     }
@@ -150,8 +167,6 @@ export function detectDecisions(context: DecisionContext): PlanDecision[] {
       continue
     }
 
-    const monthsUsed = [...new Set(nonZero.map((e) => e.month))].sort((a, b) => a - b)
-    const previous = previousMonths.get(category.id) ?? new Set<Month>()
     const overlap = monthsUsed.filter((m) => previous.has(m)).length
     if (monthsUsed.length > 0 && monthsUsed.length < 12 && previous.size > 0 && overlap >= Math.min(2, monthsUsed.length)) {
       decisions.push({
@@ -167,7 +182,7 @@ export function detectDecisions(context: DecisionContext): PlanDecision[] {
     }
 
     const earlier = nonZero.slice(0, -1).map((e) => e.amount)
-    if (earlier.length >= 2) {
+    if (earlier.length >= 2 && !category.variable) {
       const usual = median(earlier)
       if (Math.abs(latestAmount - usual) >= Math.max(100_00, Math.abs(usual) * 0.1)) {
         decisions.push({
@@ -182,6 +197,9 @@ export function detectDecisions(context: DecisionContext): PlanDecision[] {
   }
   return decisions
 }
+
+/** Pozycje, które kreator pomija sam (koniec wpłat, brak wpisów) – nie zajmują miejsca w „Do decyzji”. */
+export const isEnded = (decision: PlanDecision): boolean => decision.kind === 'finished' || decision.kind === 'empty'
 
 // ---------------------------------------------------------------------------
 // Generowanie planu roku
@@ -310,8 +328,6 @@ export interface YearPlanDraft {
   safetyBuffer: Grosze
   forecast: YearPlanForecast
 }
-
-const MONTHS: Month[] = Array.from({ length: 12 }, (_, i) => i + 1)
 
 /**
  * Zamienia stan kreatora (decyzje, nowe pozycje, cele, ustawienia) na gotowy plan:

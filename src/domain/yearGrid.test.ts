@@ -151,4 +151,9 @@ describe('yearGrid – poprzedni rok i odchylenia', () => {
     expect(unusual[0]).toMatchObject({ category: { id: 'czynsz' }, usual: 100000, excess: 50000 })
     expect(unusual[0]!.entry.note).toBe('naprawa')
   })
+
+  it('„Co było nietypowe" pomija oszczędności i nadpłaty', () => {
+    const savings = categories.map((c) => (c.id === 'czynsz' ? ({ ...c, accounting: 'savings' } as Category) : c))
+    expect(unusualEntries(current, savings, previous, 2026)).toEqual([])
+  })
 })

@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { accountBalanceAt, accountYearBalances, type AccountData } from '../../domain/accounts'
-import { formatPLN } from '../../domain/money'
+import { formatZl } from '../../domain/money'
 import type { AccountType, Id } from '../../domain/types'
 import { useYearData } from '../month/useYearData'
 import Sparkline from '../Sparkline'
+import GoalsSection from '../month/GoalsSection'
 import AccountPanel from './AccountPanel'
 
 const TYPE_LABELS: Record<AccountType, string> = { loan: 'kredyt', savings: 'oszczędności', other: 'inne' }
 
-/** Ekran „Salda": konta, ich saldo i prognoza, stan z banku, wypłaty z oszczędności, przepływy. */
+/** Ekran „Cele": cele roku, konta, ich saldo i prognoza, stan z banku, wypłaty z oszczędności, przepływy. */
 export default function BalancesScreen() {
   const today = new Date()
   const currentYear = today.getFullYear()
@@ -62,9 +63,25 @@ export default function BalancesScreen() {
 
       {data && accountData && (
         <>
-          {data.accounts.length === 0 && (
-            <p className="hint">Brak kont. Dodaj konto poniżej albo zaimportuj salda z arkusza.</p>
+          {data.goals.length === 0 ? (
+            <p className="hint">Nie ma jeszcze celów na {year}. Ustawisz je w planie roku (Rok → Zaplanuj).</p>
+          ) : (
+            <GoalsSection
+              goals={data.goals}
+              categories={data.categories}
+              accounts={data.accounts}
+              entries={data.entries}
+              previousEntries={data.previousEntries}
+              snapshots={data.snapshots}
+              withdrawals={data.withdrawals}
+              year={year}
+              month={defaultMonth}
+            />
           )}
+          <h3 className="section-heading">
+            <span className="section-label">Salda</span>
+          </h3>
+          {data.accounts.length === 0 && <p className="hint">Brak kont.</p>}
           <ul className="account-list plain">
             {data.accounts.map((account) => {
               const asOf = { year, month: defaultMonth }
@@ -78,9 +95,9 @@ export default function BalancesScreen() {
                       <strong>{account.name}</strong>
                       <span className="account-type">{TYPE_LABELS[account.type]}</span>
                     </header>
-                    <p className="account-balance">{formatPLN(current)}</p>
+                    <p className="account-balance">{formatZl(current)}</p>
                     <Sparkline values={balances} label={`Saldo konta ${account.name} w ${year}`} />
-                    <p className="hint">prognoza 31.12: {formatPLN(forecast)}</p>
+                    <p className="hint">prognoza 31.12: {formatZl(forecast)}</p>
                     <button type="button" onClick={() => setOpenAccountId(account.id)}>
                       Stan, wypłaty, ustawienia
                     </button>
@@ -90,8 +107,9 @@ export default function BalancesScreen() {
             })}
           </ul>
 
+          <details className="add-account-toggle">
+            <summary>+ Dodaj konto</summary>
           <form className="card add-account" onSubmit={(e) => void addAccount(e)}>
-            <h3>Dodaj konto</h3>
             <div className="inline-fields">
               <label className="field">
                 <span>Nazwa</span>
@@ -112,6 +130,7 @@ export default function BalancesScreen() {
               Dodaj konto
             </button>
           </form>
+          </details>
 
           {openAccount && (
             <AccountPanel

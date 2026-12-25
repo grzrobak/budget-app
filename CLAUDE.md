@@ -29,6 +29,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `yearPlan.ts` – kreator planu roku: wykrywanie przypadków do decyzji (zakończone raty, pozycje bez kwot, raty bez daty końca, sezonowość, zmiana kwoty), generowanie wpisów z `PlanRule`, prognoza miesiąca i ocena bezpiecznego zapasu
   - `categoryOrder.ts` – przesuwanie kategorii w obrębie grupy; `names.ts` – `nameKey`, `categoryNameError` (nazwa unikalna w obrębie rodzaju)
   - `yearGrid.ts` – tabela ekranu „Rok” (widoczne: kategorie z wpisem w tym roku, także zarchiwizowane, oraz niezarchiwizowane w roku bieżącym i przyszłych; puste grupy pomijane): kategorie w grupach × 12 miesięcy + suma roczna (dla sald bez sumy)
+  - `monthGroups.ts` – lista „Wszystko” ekranu Miesiąc (grupy, stan opłacenia, odchylenia) i `laterEntriesToChange` („Zmień też kolejne”)
   - `monthView.ts` – logika ekranu „Miesiąc”: sekcje (najpierw niezapłacone), salda, kategorie do dodania, przełączanie „zapłacone”, „Odhacz zlecenia”, dziedziczenie sposobu płatności
 - `src/data/` – dostęp do danych. `repository.ts` to interfejs `BudgetRepository`; `dexie/` to implementacja na IndexedDB. **UI importuje wyłącznie `repository` z `src/data` i nigdy nie woła Dexie bezpośrednio** (później dojdzie synchronizacja z chmurą).
   - Każdy rekord ma trwałe `id` (UUID nadawany przez aplikację) i `updatedAt` (ms) ustawiane przez repozytorium.
@@ -40,7 +41,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
   - `createYearPlan()` – plan nowego roku (kategorie, wpisy, budżety) w jednej transakcji.
   - Przy starcie `navigator.storage.persist()` (`src/ui/storage.ts`).
 - `src/import/legacy-sheet/` – „Import z arkusza (format własny)”, w Ustawieniach. **To narzędzie migracyjne dla jednego, konkretnego pliku** (dotychczasowy arkusz właściciela, z jego układem wierszy, etykiet i formuł), a nie ogólny import xlsx ani ścieżka startowa produktu. Nie rozbudowujemy go pod inne układy arkuszy.
-  - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/App.tsx` (ekran Więcej → Import z arkusza). SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
+  - **Granica modułu:** reszta aplikacji nic z niego nie importuje; jedyne wejście to leniwy `import('../../import/legacy-sheet')` w `src/App.tsx` (Narzędzia → Import z arkusza). SheetJS (`xlsx`) wolno używać tylko tutaj. Pilnuje tego `src/architecture.test.ts`. Moduł może zależeć od `src/domain`, `src/data` i wspólnych drobiazgów z `src/ui` – nigdy odwrotnie.
   - SheetJS z cdn.sheetjs.com, **nie** paczka `xlsx` z rejestru npm. Plik jest czytany wyłącznie w przeglądarce.
   - `index.ts` – punkt wejścia (ekran `LegacySheetImportScreen`)
   - `parseWorkbook.ts` – arkusz → wiersze, budżety i wartości referencyjne; miesiące z dat w D1, F1, H1…, sekcje po etykietach w kolumnie A
@@ -52,7 +53,7 @@ Proof of concept aplikacji, która ma zastąpić arkusz kalkulacyjny właścicie
     - „Zastąp dane z importowanych miesięcy” (domyślny): potwierdzenie z liczbą danych do usunięcia → pobranie kopii zapasowej JSON (`exportAll`) → `replaceMonths` w jednej transakcji usuwa wpisy i budżety ze wszystkich miesięcy wybranych arkuszy i zapisuje import. Istniejące kategorie są łączone po nazwie i **nie są zmieniane**; nowe dostają ustawienia z podglądu.
     - „Dodaj do istniejących”: upsert; ręczne wpisy zostają (walidacja może pokazać różnice), dopasowane kategorie dostają ustawienia z podglądu.
   - `testing/fakeWorkbook.ts` – **zmyślony** skoroszyt do testów
-- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`year/` – tabela jak w arkuszu: edycja w komórce, Enter zapisuje, Tab przechodzi dalej, puste pole usuwa wpis; walidacja synchroniczna, zapis w tle, żeby nie gubić szybko wpisywanych znaków), „Kategorie” (`categories/` – nazwa, grupa, kwota domyślna, wliczanie do bilansu, kolejność ↑↓, archiwizacja), „Ustawienia” (`settings/` – kopia zapasowa i narzędzia, np. import z arkusza). Nawigacja na dole ekranu (`App.tsx`). „Nowy rok” to panel na ekranie „Rok” (`year/NewYearPanel.tsx`)
+- `src/ui/` – ekrany (React): „Miesiąc” (główny, `month/`), „Rok” (`year/` – tabela jak w arkuszu: edycja w komórce, Enter zapisuje, Tab przechodzi dalej, puste pole usuwa wpis; walidacja synchroniczna, zapis w tle, żeby nie gubić szybko wpisywanych znaków), „Kategorie” (`categories/` – nazwa, grupa, kwota domyślna, wliczanie do bilansu, kolejność ↑↓, archiwizacja), „Ustawienia” (`settings/` – kopia zapasowa i narzędzia, np. import z arkusza). Nawigacja na dole ekranu (`App.tsx`): Miesiąc, Rok, Cele; narzędzia pod ikoną w nagłówku. Zmiana kwoty zawsze dotyczy jednego miesiąca, chyba że użytkownik wybierze inaczej. „Nowy rok” to panel na ekranie „Rok” (`year/NewYearPanel.tsx`)
   - `month/useYearData.ts` – dane roku z repozytorium; zapisy od razu aktualizują stan, więc podsumowania przeliczają się natychmiast
 - `public/` – ikony i statyczne zasoby PWA
 

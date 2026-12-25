@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { MONTH_NAMES } from '../../domain/monthView'
 import { monthSummary, yearSummary } from '../../domain/summary'
-import { incomeIncluded, type Entry, type Id, type Month } from '../../domain/types'
+import { incomeIncluded, type Entry, type Id, type Month, type YearMonth } from '../../domain/types'
 import { unusualEntries, yearGrid } from '../../domain/yearGrid'
 import EditEntrySheet from '../month/EditEntrySheet'
 import { useYearData } from '../month/useYearData'
@@ -9,6 +9,7 @@ import Toast, { type ToastData } from '../Toast'
 import NewYearPanel from './NewYearPanel'
 import UnusualList from './UnusualList'
 import YearGoalCards from './YearGoalCards'
+import YearMonthList from './YearMonthList'
 import YearSummaryCards from './YearSummaryCards'
 import YearTable from './YearTable'
 
@@ -16,7 +17,12 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
 type EditingCell = { categoryId: Id; month: Month } | null
 
-export default function YearScreen() {
+interface Props {
+  /** Dotknięcie miesiąca na telefonie – przejście do ekranu Miesiąc. */
+  onOpenMonth: (ym: YearMonth) => void
+}
+
+export default function YearScreen({ onOpenMonth }: Props) {
   const today = new Date()
   const currentYear = today.getFullYear()
   const currentMonth = today.getMonth() + 1
@@ -62,7 +68,10 @@ export default function YearScreen() {
       incomeTotal: incomeMonths.reduce((a, b) => a + b, 0),
       previousIncome: data.previousEntries.filter(includedIncome).reduce((sum, e) => sum + e.amount, 0),
       previousBudgetTotal: data.previousBudgets.reduce((sum, b) => sum + b.amount, 0),
-      grid: yearGrid(data.categories, data.groups, data.entries, year, currentYear, data.previousEntries),
+      // Salda mają własne miejsce (ekran Cele); wiersze z arkusza pokazujemy tylko wtedy, gdy mają wartości.
+      grid: yearGrid(data.categories, data.groups, data.entries, year, currentYear, data.previousEntries).filter(
+        (s) => s.kind !== 'tracker' || s.rows.some((r) => r.cells.some(Boolean)),
+      ),
       unusual: unusualEntries(data.entries, data.categories, data.previousEntries, year),
     }
   }, [data, year, currentYear])
@@ -154,7 +163,7 @@ export default function YearScreen() {
           </button>
         </nav>
         <div className="year-top-actions">
-          <div className="segmented" role="group" aria-label="Widok tabeli">
+          <div className="segmented wide-only" role="group" aria-label="Widok tabeli">
             <button type="button" aria-pressed={tableMode === 'groups'} onClick={() => setTableMode('groups')}>
               Grupy
             </button>
@@ -177,6 +186,18 @@ export default function YearScreen() {
 
       {view && data && (
         <>
+          <div className="phone-only">
+            <YearMonthList
+              year={year}
+              surplus={view.nadwyzka}
+              total={view.nadwyzkaTotal}
+              safetyBuffer={data.settings.safetyBuffer}
+              currentMonth={year === currentYear ? currentMonth : null}
+              onOpen={(month) => onOpenMonth({ year, month })}
+            />
+          </div>
+
+          <div className="wide-only">
           <YearSummaryCards
             summary={view.summary}
             incomeTotal={view.incomeTotal}
@@ -225,6 +246,8 @@ export default function YearScreen() {
               onToggleGroup={toggleGroup}
               onCell={(category, month) => setEditing({ categoryId: category.id, month })}
             />
+          </div>
+
           </div>
 
           <UnusualList

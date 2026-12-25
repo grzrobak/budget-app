@@ -861,7 +861,7 @@ button.back {
   bottom: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   height: calc(var(--nav-height) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-bg);
@@ -2448,4 +2448,417 @@ button.summary-tile {
 
 .table-card .year-scroll {
   border: 0;
+}
+
+/* ======================================================================
+   Uproszczony układ: jedna liczba, jedna lista, wyraźne „zapłacone”
+   ====================================================================== */
+
+.positive {
+  color: #17603f;
+}
+
+.app-header {
+  flex-wrap: nowrap;
+}
+
+.app-header h1 {
+  margin-right: auto;
+}
+
+.tools-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-color: #ddd;
+}
+
+.tools-button[aria-current='page'] {
+  background: rgb(31 111 80 / 0.1);
+}
+
+.month-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem 0 0.25rem;
+  text-align: center;
+}
+
+.month-total strong {
+  font-size: 2.5rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-breakdown {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+}
+
+.month-breakdown summary,
+.unusual summary,
+.add-account-toggle summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  color: var(--color-primary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.month-breakdown summary {
+  justify-content: center;
+}
+
+.month-breakdown summary::-webkit-details-marker,
+.unusual summary::-webkit-details-marker,
+.add-account-toggle summary::-webkit-details-marker {
+  display: none;
+}
+
+.month-breakdown summary::after,
+.unusual summary::after {
+  content: '▾';
+  margin-left: 0.4rem;
+}
+
+.month-breakdown dl {
+  margin: 0;
+}
+
+.month-breakdown dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  border-top: 1px solid #eee;
+}
+
+.month-breakdown dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-breakdown dd button {
+  min-height: 2.75rem;
+}
+
+.unusual,
+.add-account-toggle {
+  margin: 1rem 0 0;
+  font-size: 1rem;
+}
+
+.month-mode {
+  margin-bottom: 0.75rem;
+}
+
+.month-mode button {
+  min-height: 2.75rem;
+}
+
+.pay-left {
+  margin: 0 0 0.5rem;
+  color: #555;
+}
+
+.all-paid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1.5rem 0;
+  font-weight: 600;
+  color: #17603f;
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 3.5rem;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+/* Zapłacone: tło, pełne kółko i podpis – różnica widoczna też bez rozróżniania kolorów. */
+.item.paid {
+  background: #dff2e7;
+  border-bottom-color: #fff;
+}
+
+.paid-check,
+.done-mark {
+  appearance: none;
+  flex: none;
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  margin: 0;
+  border: 2px solid #6b6b6b;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.paid-check:checked,
+.done-mark {
+  border-color: #1f6f50;
+  background: #1f6f50
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center / 80% no-repeat;
+}
+
+.paid-check:focus-visible {
+  outline: 3px solid #2f6fb0;
+  outline-offset: 2px;
+}
+
+.item-name,
+.item-amount {
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.item-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.35rem 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.item-name small {
+  color: #555;
+}
+
+.item-name b {
+  color: #17603f;
+}
+
+.item-amount {
+  padding: 0 0.6rem;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline dotted #999;
+  text-underline-offset: 0.3em;
+}
+
+.item-edit {
+  padding: 0.6rem 0.25rem;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.item-edit label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.item-edit form > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.item-edit input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 2px solid var(--color-primary);
+  border-radius: 0.4rem;
+  font: inherit;
+  font-size: 1.15rem;
+  text-align: right;
+}
+
+.item-edit button {
+  min-height: 2.75rem;
+}
+
+.standing-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.35rem 0.25rem;
+}
+
+.standing-line small {
+  display: block;
+  color: #555;
+}
+
+.standing-line button {
+  min-height: 2.75rem;
+}
+
+.group-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.4rem 0.6rem 0.4rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid #ddd;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.group-row .chevron::before {
+  content: '▸';
+  color: #666;
+}
+
+.group-row[aria-expanded='true'] .chevron::before {
+  content: '▾';
+}
+
+.group-text {
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+}
+
+.group-text small {
+  font-weight: 400;
+  color: #555;
+}
+
+.group-text small.positive {
+  color: #17603f;
+  font-weight: 600;
+}
+
+.group-text small.excess {
+  color: #8a4b00;
+}
+
+.group-row strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.month-group .items,
+.month-group .item-edit {
+  padding-left: 0.25rem;
+}
+
+.zero-toggle {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 0;
+  border-bottom: 1px solid #ddd;
+  border-radius: 0;
+  background: none;
+  color: #555;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.toast {
+  width: max-content;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.toast-action {
+  min-height: 2.75rem;
+}
+
+.goal-verdict {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+}
+
+.plan-reason {
+  display: block;
+  color: #555;
+}
+
+/* Rok: na telefonie lista miesięcy, na szerokim ekranie tabela. */
+.year-months {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.year-months button {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.35rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid #e6e6e6;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.year-months button.current {
+  background: #eef4fb;
+}
+
+.year-months .current .year-month-name {
+  font-weight: 700;
+}
+
+.year-month-bar span {
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: #1f6f50;
+}
+
+.year-month-bar span.low {
+  background: #c4541d;
+}
+
+.year-month-value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-months small {
+  grid-column: 2 / -1;
+  text-align: right;
+  color: #8a3a10;
+}
+
+@media (max-width: 47.99rem) {
+  .wide-only {
+    display: none !important;
+  }
+}
+
+@media (min-width: 48rem) {
+  .phone-only {
+    display: none;
+  }
+}
+
+details.plan-group,
+details.new-item-form {
+  margin-left: 0;
+  font-size: 1rem;
 }

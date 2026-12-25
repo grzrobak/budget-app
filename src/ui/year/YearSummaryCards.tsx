@@ -1,4 +1,4 @@
-import { formatPLN, type Grosze } from '../../domain/money'
+import { formatZl, type Grosze } from '../../domain/money'
 import { pluralPl } from '../../domain/monthView'
 import type { YearSummary } from '../../domain/summary'
 
@@ -25,7 +25,7 @@ export default function YearSummaryCards({ summary, incomeTotal, budgets, safety
       value: summary.total.nadwyzka,
       hint:
         below.length > 0
-          ? `${below.length} ${pluralPl(below.length, 'miesiąc', 'miesiące', 'miesięcy')} poniżej zapasu ${formatPLN(safetyBuffer)} (${below.join(', ')})`
+          ? `${below.length} ${pluralPl(below.length, 'miesiąc', 'miesiące', 'miesięcy')} poniżej zapasu ${formatZl(safetyBuffer)} (${below.join(', ')})`
           : 'zapas zachowany',
       negative: summary.total.nadwyzka < 0,
     },
@@ -35,7 +35,7 @@ export default function YearSummaryCards({ summary, incomeTotal, budgets, safety
       {cards.map((card) => (
         <article key={card.label} className="card year-card">
           <span className="year-card-label">{card.label}</span>
-          <strong className={card.negative ? 'negative' : undefined}>{formatPLN(card.value)}</strong>
+          <strong className={card.negative ? 'negative' : undefined}>{formatZl(card.value)}</strong>
           {card.hint && <small>{card.hint}</small>}
         </article>
       ))}
