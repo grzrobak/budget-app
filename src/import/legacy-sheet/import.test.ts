@@ -7,7 +7,7 @@ import { archivePlan } from './archive'
 import { applyImport } from './apply'
 import { guessAccounting, guessAccountType, parseAmountCell, parseStatus } from './cells'
 import { parseWorkbook, type ParsedRow, type ParsedSheet } from './parseWorkbook'
-import { buildImportPlan, findConflicts, type ImportPlan } from './plan'
+import { buildImportPlan, findConflicts, type ImportPlan, keepAccountSettings } from './plan'
 import { compareAccountForecasts, compareWithSheet } from './validate'
 import { buildFakeWorkbook, roundTrip } from './testing/fakeWorkbook'
 
@@ -402,6 +402,26 @@ describe('compareAccountForecasts – prognoza salda konta', () => {
     expect(
       compareAccountForecasts([{ ...hipoteka, monthlyDelta: -1000_00 }], plan.entries, plan.withdrawals, plan.withdrawalAccountKey),
     ).toEqual([])
+  })
+
+  it('ponowny import zachowuje ustawienia prognozy z aplikacji, także pozycję spoza arkusza', async () => {
+    const db = new BudgetDatabase(`keep-${Math.random()}`)
+    const repo = new DexieBudgetRepository(db)
+    const plan = buildImportPlan(parsed)
+    await applyImport(plan, repo, 'replace')
+    const groups = await repo.listGroups()
+    const extra = await repo.saveCategory({
+      name: 'dopłata z aplikacji', kind: 'expense', accounting: 'savings', groupId: groups[0]!.id,
+      defaultAmount: 0, order: 99, archived: false,
+    })
+    const saved = (await repo.listAccounts()).find((a) => a.name === 'hipoteka')!
+    const flows = [{ categoryId: extra.id, factor: -1 }]
+    await repo.saveAccount({ id: saved.id, name: saved.name, type: 'loan', monthlyDelta: -700_00, flows })
+
+    const accounts = keepAccountSettings(plan.accounts, await repo.listAccounts(), await repo.listCategories())
+    await applyImport({ ...plan, accounts }, repo, 'replace')
+    expect((await repo.listAccounts()).find((a) => a.name === 'hipoteka')).toMatchObject({ monthlyDelta: -700_00, flows })
+    await db.delete()
   })
 
   it('pokazuje różnicę między prognozą a wartością formuły', () => {

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { read } from 'xlsx'
 import { repository } from '../../data'
-import { formatPLN, parsePLN, toInputValue, type Grosze } from '../../domain/money'
+import { formatPLN } from '../../domain/money'
 import { ACCOUNTING_LABELS, ACCOUNTING_ORDER } from '../../domain/groups'
-import type { Accounting, AccountType, Category, Group } from '../../domain/types'
+import { canForecast, type ForecastSettings } from '../../domain/accountSetup'
+import ForecastQuestions, { TYPE_LABELS, type PaymentOption } from '../../ui/balances/ForecastQuestions'
+import type { Account, Accounting, Category, Group } from '../../domain/types'
 import type { MonthsDataCount } from '../../data/repository'
 import { downloadBackup } from '../../ui/backupActions'
 import { archivePlan, type ArchiveCandidate } from './archive'
@@ -13,6 +15,7 @@ import { parseWorkbook, type ParsedSheet } from './parseWorkbook'
 import {
   buildImportPlan,
   findConflicts,
+  keepAccountSettings,
   type AccountDraft,
   type CategoryDraft,
   type EntryDraft,
@@ -52,6 +55,10 @@ export default function LegacySheetImportScreen() {
   const [confirm, setConfirm] = useState<MonthsDataCount | null>(null)
   /** Kategorie, które już są w bazie, po kluczu (rodzaj:nazwa). */
   const [existing, setExisting] = useState<Map<string, Category>>(new Map())
+  /** Konta zapisane w aplikacji – ich ustawienia prognozy przechodzą do podglądu; `null` = jeszcze się wczytują. */
+  const [savedAccounts, setSavedAccounts] = useState<Account[] | null>(null)
+  /** Konta z niepoprawną kwotą w podglądzie – blokują import. */
+  const [invalidAccounts, setInvalidAccounts] = useState<ReadonlySet<string>>(new Set())
   const [groups, setGroups] = useState<Group[]>([])
   /** Lata, w których kategoria ma wpisy – do ochrony kategorii używanych po najnowszym importowanym roku. */
   const [entryYears, setEntryYears] = useState<{ categoryId: string; year: number }[]>([])
@@ -60,10 +67,11 @@ export default function LegacySheetImportScreen() {
   const [archiveSkip, setArchiveSkip] = useState<Set<string>>(new Set())
 
   useEffect(() => {
-    Promise.all([repository.listCategories(), repository.listGroups(), repository.exportAll()])
-      .then(([cats, gs, all]) => {
+    Promise.all([repository.listCategories(), repository.listGroups(), repository.exportAll(), repository.listAccounts()])
+      .then(([cats, gs, all, accs]) => {
         setExisting(new Map(cats.map((c) => [`${c.kind}:${nameKey(c.name)}`, c])))
         setGroups(gs)
+        setSavedAccounts(accs)
         setEntryYears(all.entries.map((e) => ({ categoryId: e.categoryId, year: e.year })))
       })
       .catch((e: unknown) => setError(String(e)))
@@ -78,6 +86,7 @@ export default function LegacySheetImportScreen() {
     setWinners({})
     setOverrides({})
     setAccountOverrides({})
+    setInvalidAccounts(new Set())
     setWithdrawalAccount(undefined)
     setFileSeq((n) => n + 1)
     setArchiveUnused(true)
@@ -100,8 +109,12 @@ export default function LegacySheetImportScreen() {
   const conflicts = useMemo(() => findConflicts(chosen), [chosen])
   const basePlan = useMemo(() => buildImportPlan(chosen, winners), [chosen, winners])
   const accounts = useMemo(
-    () => basePlan.accounts.map((a) => ({ ...a, ...accountOverrides[a.key] })),
-    [basePlan, accountOverrides],
+    () =>
+      keepAccountSettings(basePlan.accounts, savedAccounts ?? [], [...existing.values()]).map((a) => ({
+        ...a,
+        ...accountOverrides[a.key],
+      })),
+    [basePlan, accountOverrides, savedAccounts, existing],
   )
   const withdrawalAccountKey = useMemo(() => {
     const wanted = withdrawalAccount ?? basePlan.withdrawalAccountKey
@@ -147,8 +160,21 @@ export default function LegacySheetImportScreen() {
   const override = (key: string, change: Override) =>
     setOverrides((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }))
 
-  const overrideAccount = (key: string, change: AccountOverride) =>
-    setAccountOverrides((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }))
+  const answerAccount = (key: string, settings: ForecastSettings | null) => {
+    setInvalidAccounts((prev) => {
+      const next = new Set(prev)
+      if (settings) next.delete(key)
+      else next.add(key)
+      return next
+    })
+    if (!settings) return
+    const { type, monthlyDelta, flows } = settings
+    setAccountOverrides((prev) => ({
+      ...prev,
+      [key]: { type, monthlyDelta, flows: flows.map((f) => ({ categoryKey: f.categoryId, factor: f.factor })) },
+    }))
+  }
+  const hasInvalidAccount = plan.accounts.some((a) => invalidAccounts.has(a.key))
 
   /** „Importuj”: w trybie „zastąp” najpierw potwierdzenie z liczbą danych do usunięcia. */
   async function onImportClick() {
@@ -200,6 +226,16 @@ export default function LegacySheetImportScreen() {
 
   const expenses = plan.categories.filter((c) => c.kind === 'expense')
   const incomes = plan.categories.filter((c) => c.kind === 'income')
+  // Wydatki z arkusza i te, które są już tylko w aplikacji.
+  const sheetKeys = new Set(plan.categories.map((c) => c.key))
+  const paymentOptions: PaymentOption[] = [
+    ...plan.categories
+      .filter((c) => c.kind === 'expense')
+      .map((c) => ({ id: c.key, name: c.name, accounting: shown(c).accounting })),
+    ...[...existing].flatMap(([key, c]) =>
+      c.kind === 'expense' && !sheetKeys.has(key) ? [{ id: key, name: c.name, accounting: c.accounting }] : [],
+    ),
+  ]
   const snapshotCount = plan.accounts.reduce((n, a) => n + a.snapshots.length, 0)
   const missingWithdrawalAccount = plan.withdrawals.length > 0 && !plan.withdrawalAccountKey
 
@@ -367,13 +403,13 @@ export default function LegacySheetImportScreen() {
           </div>
 
           <AccountsSection
-            key={fileSeq}
+            key={`${fileSeq}-${savedAccounts === null}`}
             accounts={plan.accounts}
-            categories={plan.categories}
+            options={paymentOptions}
             entries={plan.entries}
             withdrawals={plan.withdrawals}
             withdrawalAccountKey={plan.withdrawalAccountKey}
-            onAccount={overrideAccount}
+            onAccount={answerAccount}
             onWithdrawalAccount={setWithdrawalAccount}
           />
 
@@ -394,6 +430,7 @@ export default function LegacySheetImportScreen() {
             {plan.skippedNotes.length > 0 && ` Notatki przy pustej kwocie (pokazane po imporcie): ${plan.skippedNotes.length}.`}
           </p>
 
+          {hasInvalidAccount && <p className="warning">Popraw kwotę zaznaczoną na czerwono w sekcji „Salda”.</p>}
           {missingWithdrawalAccount && (
             <p className="warning">
               Wypłaty z oszczędności wymagają konta oszczędności – wybierz konto w sekcji „Wydane z oszczędności” albo zmień
@@ -468,7 +505,7 @@ export default function LegacySheetImportScreen() {
           ) : (
             <button
               className="primary"
-              disabled={busy || chosen.length === 0 || missingWithdrawalAccount}
+              disabled={busy || chosen.length === 0 || missingWithdrawalAccount || savedAccounts === null || hasInvalidAccount}
               onClick={() => void onImportClick()}
             >
               {busy ? 'Importowanie…' : 'Importuj'}
@@ -575,22 +612,20 @@ function ImportReport({ done: { result, report, skippedNotes } }: { done: Done }
   )
 }
 
-const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = { loan: 'kredyt', savings: 'oszczędności', other: 'inne' }
-
 interface AccountsSectionProps {
   accounts: AccountDraft[]
-  categories: readonly CategoryDraft[]
+  options: readonly PaymentOption[]
   entries: readonly EntryDraft[]
   withdrawals: readonly WithdrawalDraft[]
   withdrawalAccountKey: string | null
-  onAccount: (key: string, change: AccountOverride) => void
+  onAccount: (key: string, settings: ForecastSettings | null) => void
   onWithdrawalAccount: (key: string) => void
 }
 
-/** Podgląd kont z wierszy informacyjnych: typ, przepływy, stała zmiana i porównanie prognozy z arkuszem. */
+/** Podgląd kont z wierszy informacyjnych: zwinięta lista, w środku pytania o prognozę i porównanie z arkuszem. */
 function AccountsSection({
   accounts,
-  categories,
+  options,
   entries,
   withdrawals,
   withdrawalAccountKey,
@@ -600,108 +635,33 @@ function AccountsSection({
   const differences = compareAccountForecasts(accounts, entries, withdrawals, withdrawalAccountKey)
   return (
     <>
-      <h3>Konta i salda ({accounts.length})</h3>
+      <h3>Salda ({accounts.length})</h3>
       <p className="hint">
-        Wartości wpisane w arkuszu stają się stanem konta (Snapshot). Formuły to prognoza arkusza – porównujemy z nią naszą
-        prognozę, ale jej nie zapisujemy.
+        Zapiszemy stany wpisane w arkuszu ręcznie. Prognozę możesz ustawić tutaj albo później w zakładce Cele.
       </p>
       {accounts.length === 0 && <p>–</p>}
       {accounts.map((account) => {
-        const diffs = differences.filter((d) => d.accountKey === account.key)
+        const settings = {
+          type: account.type,
+          monthlyDelta: account.monthlyDelta,
+          flows: account.flows.map((f) => ({ categoryId: f.categoryKey, factor: f.factor })),
+        }
+        const forecasting = canForecast(settings)
+        // Bez ustawień prognoza stoi w miejscu, więc różnice wobec arkusza nic by nie mówiły.
+        const diffs = forecasting ? differences.filter((d) => d.accountKey === account.key) : []
         return (
-          <fieldset key={account.key} className="account-plan">
-            <legend>{account.name}</legend>
-            <div className="account-fields">
-              <label>
-                Typ:{' '}
-                <select
-                  aria-label={`Typ konta ${account.name}`}
-                  value={account.type}
-                  onChange={(e) => onAccount(account.key, { type: e.target.value as AccountType })}
-                >
-                  {(['loan', 'savings', 'other'] as const).map((t) => (
-                    <option key={t} value={t}>
-                      {ACCOUNT_TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Stała zmiana miesięczna:{' '}
-                <AmountField
-                  label={`Stała zmiana miesięczna konta ${account.name}`}
-                  value={account.monthlyDelta}
-                  onChange={(monthlyDelta) => onAccount(account.key, { monthlyDelta })}
-                />
-              </label>
-            </div>
-            <p className="hint">
-              Stany z arkusza: {account.snapshots.length}, prognozy z formuł: {account.forecast.length}. Lata:{' '}
-              {account.years.join(', ') || '–'}.
-            </p>
-            <div className="account-flows">
-              <span>Przepływy:</span>
-              {account.flows.map((flow, i) => (
-                <span key={i} className="account-flow">
-                  <select
-                    aria-label={`Kategoria przepływu ${i + 1} konta ${account.name}`}
-                    value={flow.categoryKey}
-                    onChange={(e) =>
-                      onAccount(account.key, {
-                        flows: account.flows.map((x, j) =>
-                          j === i ? { ...x, categoryKey: e.target.value } : x,
-                        ),
-                      })
-                    }
-                  >
-                    {categories.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  {' × '}
-                  <select
-                    aria-label={`Mnożnik przepływu ${i + 1} konta ${account.name}`}
-                    value={flow.factor}
-                    onChange={(e) =>
-                      onAccount(account.key, {
-                        flows: account.flows.map((x, j) => (j === i ? { ...x, factor: Number(e.target.value) } : x)),
-                      })
-                    }
-                  >
-                    <option value={1}>+1</option>
-                    <option value={-1}>−1</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => onAccount(account.key, { flows: account.flows.filter((_, j) => j !== i) })}
-                  >
-                    usuń
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                className="link"
-                disabled={categories.length === 0}
-                onClick={() => {
-                  const used = new Set(account.flows.map((f) => f.categoryKey))
-                  const category = categories.find((c) => !used.has(c.key))
-                  if (category) onAccount(account.key, { flows: [...account.flows, { categoryKey: category.key, factor: 1 }] })
-                }}
-              >
-                Dodaj przepływ
-              </button>
-            </div>
-            <p className="hint">
-              Podpowiedź: wpłaty na oszczędności → konto oszczędności ×+1, nadpłata kredytu → konto kredytu ×−1, rata
-              kredytu → stała zmiana miesięczna ok. −kapitał.
-            </p>
+          <details key={account.key} className="account-plan">
+            <summary>
+              <strong>{account.name}</strong>
+              <small>
+                {TYPE_LABELS[account.type]} · stany z arkusza: {account.snapshots.length}
+                {account.type !== 'other' && (forecasting ? ' · prognoza ustawiona ✓' : ' · bez prognozy')}
+              </small>
+            </summary>
+            <ForecastQuestions settings={settings} options={options} onChange={(next) => onAccount(account.key, next)} />
             {diffs.length > 0 && (
               <details className="warning">
-                <summary>Prognoza różni się od formuł arkusza ({diffs.length})</summary>
+                <summary>Prognoza różni się od arkusza (miesiące: {diffs.length})</summary>
                 <div className="table-scroll">
                   <table className="grid">
                     <thead>
@@ -726,7 +686,7 @@ function AccountsSection({
                 </div>
               </details>
             )}
-          </fieldset>
+          </details>
         )
       })}
 
@@ -736,14 +696,14 @@ function AccountsSection({
       ) : (
         <>
           <label>
-            Konto oszczędności:{' '}
+            Z którego konta?{' '}
             <select value={withdrawalAccountKey ?? ''} onChange={(e) => onWithdrawalAccount(e.target.value)}>
               <option value="" disabled>
                 – wybierz konto –
               </option>
               {accounts.map((a) => (
                 <option key={a.key} value={a.key}>
-                  {a.name} ({ACCOUNT_TYPE_LABELS[a.type]})
+                  {a.name} ({TYPE_LABELS[a.type]})
                 </option>
               ))}
             </select>
@@ -762,30 +722,6 @@ function AccountsSection({
         </>
       )}
     </>
-  )
-}
-
-/** Pole kwoty z lokalnym tekstem: zapisuje tylko poprawnie sparsowaną wartość. */
-function AmountField({ value, onChange, label }: { value: Grosze; onChange: (value: Grosze) => void; label: string }) {
-  const [text, setText] = useState(toInputValue(value))
-  const parsed = parsePLN(text)
-  return (
-    <input
-      className="amount-input"
-      inputMode="decimal"
-      autoComplete="off"
-      aria-label={label}
-      aria-invalid={parsed === null}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value)
-        const next = parsePLN(e.target.value)
-        if (next !== null) onChange(next)
-      }}
-      onBlur={() => {
-        if (parsed === null) setText(toInputValue(value))
-      }}
-    />
   )
 }
 

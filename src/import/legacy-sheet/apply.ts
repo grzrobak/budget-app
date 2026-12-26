@@ -126,7 +126,8 @@ export async function applyImport(
   for (const draft of plan.accounts) {
     const match = accountsByKey.get(draft.key)
     const flows = draft.flows.map((f) => {
-      const categoryId = ids.get(f.categoryKey)
+      // Pozycja może być tylko w aplikacji (dodana po imporcie), a nie w arkuszu.
+      const categoryId = ids.get(f.categoryKey) ?? existing.get(f.categoryKey)?.id
       if (!categoryId) throw new Error(`Nieznana kategoria przepływu: ${f.categoryKey}`)
       return { categoryId, factor: f.factor }
     })

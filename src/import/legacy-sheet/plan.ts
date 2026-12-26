@@ -1,6 +1,6 @@
 import type { Grosze } from '../../domain/money'
 import { defaultGroupName } from '../../domain/groups'
-import type { Accounting, AccountType, Id, PaymentMethod } from '../../domain/types'
+import type { Account, Accounting, AccountType, Category, Id, PaymentMethod } from '../../domain/types'
 import { guessAccounting, guessAccountType, isWithdrawalRow, nameKey } from './cells'
 import type { ParsedBudget, ParsedSheet, RowKind, SheetReference, SkippedNote, YearMonth } from './parseWorkbook'
 
@@ -261,6 +261,32 @@ interface AccountBuild extends Omit<AccountDraft, 'snapshots' | 'forecast'> {
 }
 
 const byMonth = (a: YearMonth, b: YearMonth) => a.year - b.year || a.month - b.month
+
+/**
+ * Konta, które już są w aplikacji, zachowują swoje ustawienia prognozy – ponowny import przynosi nowe stany,
+ * a nie kasuje odpowiedzi użytkownika. Pozycje spoza arkusza zostają pod swoim kluczem (`applyImport` je odnajdzie).
+ */
+export function keepAccountSettings(
+  drafts: readonly AccountDraft[],
+  accounts: readonly Account[],
+  categories: readonly Category[],
+): AccountDraft[] {
+  const byKey = new Map(accounts.map((a) => [`account:${nameKey(a.name)}`, a]))
+  const keyById = new Map(categories.map((c) => [c.id, `${c.kind}:${nameKey(c.name)}`]))
+  return drafts.map((draft) => {
+    const saved = byKey.get(draft.key)
+    if (!saved) return draft
+    return {
+      ...draft,
+      type: saved.type,
+      monthlyDelta: saved.monthlyDelta,
+      flows: saved.flows.flatMap((f) => {
+        const categoryKey = keyById.get(f.categoryId)
+        return categoryKey ? [{ categoryKey, factor: f.factor }] : []
+      }),
+    }
+  })
+}
 
 /**
  * Konta z wierszy informacyjnych (salda). Wartość wpisana ręcznie → Snapshot,

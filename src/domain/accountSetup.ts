@@ -10,11 +10,14 @@ export interface AccountAnswers {
   categoryId: Id | null
 }
 
+/** Ustawienia konta, od których zależy prognoza. */
+export type ForecastSettings = Pick<Account, 'type' | 'monthlyDelta' | 'flows'>
+
 /** Czy wiadomo, jak saldo zmienia się między stanami z banku – bez tego prognoza byłaby myląca. */
 export const canForecast = (account: Pick<Account, 'monthlyDelta' | 'flows'>): boolean =>
   account.monthlyDelta !== 0 || account.flows.length > 0
 
-export function answersOf(account: Account): AccountAnswers {
+export function answersOf(account: ForecastSettings): AccountAnswers {
   return { monthly: Math.abs(account.monthlyDelta), categoryId: account.flows[0]?.categoryId ?? null }
 }
 
@@ -23,10 +26,10 @@ export function answersOf(account: Account): AccountAnswers {
  * Dalsze przepływy (np. ustawione przy imporcie) zostają, dopóki nie zmienia się rodzaj konta.
  */
 export function applyAnswers(
-  account: Account,
+  account: ForecastSettings,
   type: Account['type'],
   answers: AccountAnswers,
-): Pick<Account, 'type' | 'monthlyDelta' | 'flows'> {
+): ForecastSettings {
   const sameType = type === account.type
   if (type === 'other') {
     return sameType
