@@ -1,14 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { AccountInput, SnapshotInput, WithdrawalInput } from '../../data'
 import { accountBalanceAt } from '../../domain/accounts'
-import { answersOf, applyAnswers, canForecast, latestSnapshot } from '../../domain/accountSetup'
-import { formatPLN, formatZl, parsePLN, toInputValue } from '../../domain/money'
+import { canForecast, latestSnapshot, type ForecastSettings } from '../../domain/accountSetup'
+import { formatPLN, formatZl, parsePLN } from '../../domain/money'
 import { MONTH_NAMES } from '../../domain/monthView'
-import type { Account, AccountType, Category, Entry, Id, Month, Snapshot, Withdrawal } from '../../domain/types'
+import type { Account, Category, Entry, Id, Month, Snapshot, Withdrawal } from '../../domain/types'
 import Sheet from '../Sheet'
 import AccountStatus from './AccountStatus'
+import ForecastQuestions from './ForecastQuestions'
 
-const TYPE_LABELS: Record<AccountType, string> = { loan: 'kredyt', savings: 'oszczędności', other: 'inne' }
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
 interface Props {
@@ -317,80 +317,26 @@ function WithdrawalForm({ account, year, defaultMonth, onSaveWithdrawal, onClose
 }
 
 function SetupForm({ account, categories, onSaveAccount, onClose, onCancel, onDone }: FormProps) {
-  const initial = answersOf(account)
-  const [type, setType] = useState<AccountType>(account.type)
-  const [monthlyText, setMonthlyText] = useState(initial.monthly === 0 ? '' : toInputValue(initial.monthly))
-  const [categoryId, setCategoryId] = useState<Id | ''>(initial.categoryId ?? '')
-  const monthly = monthlyText.trim() === '' ? 0 : parsePLN(monthlyText)
-
-  // Najpierw pozycje rozliczane jako oszczędności (tam zwykle są nadpłaty i wpłaty), potem reszta.
-  const options = categories
-    .filter((c) => c.id === categoryId || (c.kind === 'expense' && !c.archived))
-    .sort((a, b) => {
-      const rank = (c: Category) => (c.kind === 'expense' && c.accounting === 'savings' ? 0 : 1)
-      return rank(a) - rank(b) || a.name.localeCompare(b.name, 'pl')
-    })
-  const alsoCounted =
-    type === account.type
-      ? account.flows.slice(1).flatMap((f) => categories.find((c) => c.id === f.categoryId && c.id !== categoryId)?.name ?? [])
-      : []
-
-  const changeType = (next: AccountType) => {
-    setType(next)
-    // Odpowiedzi dla kredytu nie pasują do oszczędności i odwrotnie.
-    const keep = next === account.type
-    setMonthlyText(keep && initial.monthly !== 0 ? toInputValue(initial.monthly) : '')
-    setCategoryId(keep ? (initial.categoryId ?? '') : '')
-  }
-
+  const [settings, setSettings] = useState<ForecastSettings | null>(account)
+  const used = new Set(account.flows.map((f) => f.categoryId))
+  const options = categories.flatMap((c) =>
+    used.has(c.id) || (c.kind === 'expense' && !c.archived)
+      ? [{ id: c.id, name: c.name, accounting: c.kind === 'expense' ? c.accounting : null }]
+      : [],
+  )
   return (
     <FormSheet
       title="Prognoza"
-      canSave={monthly !== null}
+      canSave={settings !== null}
       onCancel={onCancel}
       onClose={onClose}
       onSave={async () => {
-        await onSaveAccount({
-          id: account.id,
-          name: account.name,
-          ...applyAnswers(account, type, { monthly: monthly!, categoryId: categoryId || null }),
-        })
+        const { type, monthlyDelta, flows } = settings!
+        await onSaveAccount({ id: account.id, name: account.name, type, monthlyDelta, flows })
         onDone('✓ Zapisano ustawienia')
       }}
     >
-      {type === 'loan' && (
-        <>
-          <AmountField label="Ile kapitału spłacasz w racie?" value={monthlyText} onChange={setMonthlyText} />
-          <p className="hint">Sam kapitał, bez odsetek. Znajdziesz go w harmonogramie spłat.</p>
-        </>
-      )}
-      {type !== 'other' && (
-        <label className="field">
-          <span>{type === 'loan' ? 'Która pozycja to nadpłata?' : 'Która pozycja to wpłata?'}</span>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">{type === 'loan' ? 'nie nadpłacam' : 'żadna'}</option>
-            {options.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {alsoCounted.length > 0 && <p className="hint">Liczą się też: {alsoCounted.join(', ')}.</p>}
-      {type === 'savings' && account.type === 'savings' && initial.monthly !== 0 && (
-        <AmountField label="Ile dochodzi co miesiąc poza budżetem?" value={monthlyText} onChange={setMonthlyText} />
-      )}
-      <label className="field">
-        <span>Co to za konto?</span>
-        <select value={type} onChange={(e) => changeType(e.target.value as AccountType)}>
-          {(['loan', 'savings', 'other'] as const).map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABELS[t]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ForecastQuestions settings={account} options={options} onChange={setSettings} />
     </FormSheet>
   )
 }
